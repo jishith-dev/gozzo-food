@@ -1,0 +1,393 @@
+import { db } from "./firebase.js";
+import {
+  collection, doc, addDoc, updateDoc, deleteDoc, getDocs, onSnapshot, query, where, limit, startAfter, writeBatch, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+import { session, onSession, logout } from "./auth.js";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const inr = n => "₹" + Number(n).toLocaleString("en-IN");
+
+const CATS = ["Biryani", "Meals", "North Indian", "South Indian", "Chinese", "Pizza", "Burger", "Sandwich", "Rolls & Wraps", "Chicken", "Seafood", "Snacks", "Bakery", "Desserts", "Ice Cream", "Juices", "Drinks"];
+const ACTIVE = ["placed", "accepted", "preparing", "out_for_delivery"];
+const LABEL = { placed: "New", accepted: "Accepted", preparing: "Preparing", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
+const NEXT = { placed: ["accepted", "Accept"], accepted: ["preparing", "Start preparing"], preparing: ["out_for_delivery", "Out for delivery"], out_for_delivery: ["delivered", "Mark delivered"] };
+const PAGE = 10;
+
+let H = null;
+let unsub = null;
+let active = [];
+let history = [];
+let otab = "active";
+
+const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo">${esc(o.emoji) || "🍽️"}</span>`;
+
+function toast(m) {
+  const t = $("#toast");
+  t.textContent = m;
+  t.classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+function resize(file, max = 480) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const r = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * r);
+      c.height = Math.round(img.height * r);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL("image/jpeg", 0.72));
+    };
+    img.onerror = rej;
+    img.src = url;
+  });
+}
+
+function picker(p) {
+  let val = "";
+  const prev = $(`#${p}Prev`), url = $(`#${p}Url`), file = $(`#${p}File`);
+  const show = () => {
+    prev.innerHTML = val ? `<img src="${esc(val)}" alt="">` : "<span>No photo</span>";
+    url.value = val.startsWith("data:") ? "" : val;
+  };
+  file.addEventListener("change", async () => {
+    const f = file.files[0];
+    if (!f) return;
+    try { val = await resize(f); show(); } catch { toast("Could not read image"); }
+    file.value = "";
+  });
+  url.addEventListener("input", () => { val = url.value.trim(); prev.innerHTML = val ? `<img src="${esc(val)}" alt="">` : "<span>No photo</span>"; });
+  $(`#${p}Clear`).addEventListener("click", () => { val = ""; show(); });
+  show();
+  return { get: () => val, set: v => { val = v || ""; show(); } };
+}
+
+const foodPic = picker("f");
+const profPic = picker("p");
+
+const views = { orders: "Orders", menu: "Menu", profile: "Profile" };
+function setView(v) {
+  Object.keys(views).forEach(k => {
+    $("#v" + k[0].toUpperCase() + k.slice(1)).hidden = k !== v;
+  });
+  document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === v));
+  $("#viewTitle").textContent = views[v];
+  scrollTo(0, 0);
+}
+
+function fillProfile() {
+  $("#pName").value = H.name || "";
+  $("#pCuisine").value = H.cuisine || "";
+  $("#pArea").value = H.area || "";
+  $("#pPhone").value = H.phone || "";
+  $("#pTime").value = H.deliveryTime || "";
+  $("#pEmoji").value = H.emoji || "";
+  profPic.set(H.imageUrl);
+}
+
+function renderTop() {
+  $("#hotelName").textContent = H.name;
+  $("#banner").hidden = !!H.approved;
+  $("#openSw").checked = H.isOpen !== false;
+  $("#openLabel").textContent = H.isOpen !== false ? "Open" : "Closed";
+}
+
+function showDash() {
+  $("#landing").hidden = true;
+  $("#dash").hidden = false;
+  renderTop();
+  fillProfile();
+  setView("orders");
+  listenActive();
+  menu.reset();
+}
+
+function showLanding() {
+  unsub?.();
+  unsub = null;
+  active = [];
+  history = [];
+  H = null;
+  $("#dash").hidden = true;
+  $("#landing").hidden = false;
+}
+
+const when = o => o.createdAt?.toDate?.().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) || "Just now";
+const sortNew = (a, b) => (b.createdAt?.seconds || 9e9) - (a.createdAt?.seconds || 9e9);
+
+function orderCard(o) {
+  const loc = o.location || {};
+  const flag = loc.status === "out" ? `<p class="flag">⚠️ Outside delivery area · ${esc(loc.distanceKm)} km</p>` : loc.status === "denied" ? '<p class="flag soft">Location not shared</p>' : "";
+  const map = loc.lat != null ? `<a href="https://maps.google.com/?q=${loc.lat},${loc.lng}" target="_blank" rel="noopener">Open map</a>` : "";
+  const nx = NEXT[o.status];
+  const acts = nx ? `<div class="o-acts">${o.status === "placed" ? `<button class="btn btn-ghost sm" data-set="${o.id}" data-to="cancelled">Reject</button>` : ""}<button class="btn btn-green sm" data-set="${o.id}" data-to="${nx[0]}">${nx[1]}</button></div>` : "";
+  return `
+<article class="order ${o.status}">
+  <div class="o-head"><b>#${esc(o.id.slice(0, 6).toUpperCase())}</b><span class="pill ${o.status}">${LABEL[o.status] || esc(o.status)}</span></div>
+  <p class="o-time">${esc(when(o))}</p>
+  <div class="o-cust"><strong>${esc(o.name)}</strong><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
+  <p class="o-addr">${esc(o.address)}, ${esc(o.place)} ${map}</p>
+  ${flag}
+  ${o.note ? `<p class="o-note">📝 ${esc(o.note)}</p>` : ""}
+  <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
+  <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
+  ${acts}
+</article>`;
+}
+
+function renderOrders() {
+  const list = (otab === "active" ? active : history).slice().sort(sortNew);
+  $("#orderList").innerHTML = list.length
+    ? list.map(orderCard).join("")
+    : `<div class="empty"><b>${otab === "active" ? "🧾" : "📦"}</b>${otab === "active" ? "No active orders right now." : "No past orders yet."}</div>`;
+  const n = active.filter(o => o.status === "placed").length;
+  const b = $("#newBadge");
+  b.hidden = !n;
+  b.textContent = n;
+}
+
+function listenActive() {
+  unsub?.();
+  let first = true;
+  const q = query(collection(db, "orders"), where("hotelId", "==", H.id), where("status", "in", ACTIVE));
+  unsub = onSnapshot(q, snap => {
+    active = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (!first && snap.docChanges().some(c => c.type === "added")) toast("🔔 New order received");
+    first = false;
+    renderOrders();
+  }, e => { console.error(e); toast("Could not load orders"); });
+}
+
+async function loadHistory() {
+  $("#orderList").innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    const snap = await getDocs(query(collection(db, "orders"), where("hotelId", "==", H.id), where("status", "in", ["delivered", "cancelled"]), limit(50)));
+    history = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (e) { console.error(e); toast("Could not load history"); }
+  renderOrders();
+}
+
+async function setStatus(id, status) {
+  if (status === "cancelled" && !confirm("Reject this order?")) return;
+  try {
+    await updateDoc(doc(db, "orders", id), { status });
+    toast(status === "cancelled" ? "Order rejected" : "Order updated");
+  } catch (e) { console.error(e); toast("Could not update order"); }
+}
+
+const foodCard = f => `
+<article class="fcard ${f.inStock === false ? "off" : ""}">
+  <div class="media">${media(f)}${f.inStock === false ? '<span class="tag">Hidden</span>' : ""}</div>
+  <div class="body">
+    <div class="row"><span class="veg ${f.veg === false ? "nv" : ""}"></span><h3>${esc(f.name)}</h3></div>
+    <p class="by">${esc(f.category || "")}</p>
+    <div class="foot">
+      <div class="price">${inr(f.price)}${f.originalPrice > f.price ? `<s>${inr(f.originalPrice)}</s>` : ""}</div>
+      <label class="sw" title="In stock"><input type="checkbox" data-stock="${f.id}" ${f.inStock !== false ? "checked" : ""}><i></i></label>
+    </div>
+    <div class="acts"><button class="mini" data-edit="${f.id}">Edit</button><button class="mini del" data-del="${f.id}">Delete</button></div>
+  </div>
+</article>`;
+
+const menu = (() => {
+  const s = { cursors: [null], page: 0, items: [], hasNext: false };
+  const grid = $("#foodGrid"), pager = $("#foodPager");
+  const sk = Array(4).fill('<div class="sk"><div class="media"></div><div class="body"><i></i><i></i></div></div>').join("");
+  const draw = () => {
+  const term = $("#foodSearch").value.trim().toLowerCase();
+  const filtered = term
+    ? s.items.filter(f =>
+        [f.name, f.description, f.category]
+          .some(v => String(v || "").toLowerCase().includes(term))
+      )
+    : s.items;
+
+  grid.innerHTML = filtered.length
+    ? filtered.map(foodCard).join("")
+    : `<div class="empty"><b>🍽️</b>${term ? "No matching foods found." : "No items yet. Tap “Add item” to create your first dish."}</div>`;
+
+  $("#menuCount").textContent = term
+    ? `${filtered.length} matching item${filtered.length === 1 ? "" : "s"} on this page`
+    : s.items.length || s.page
+      ? `Page ${s.page + 1}`
+      : "";
+
+  pager.innerHTML = !term && (s.page || s.hasNext)
+    ? `<button data-d="-1" ${s.page ? "" : "disabled"}>‹</button><span>Page ${s.page + 1}</span><button data-d="1" ${s.hasNext ? "" : "disabled"}>›</button>`
+    : "";
+};
+  const load = async () => {
+    grid.innerHTML = sk;
+    try {
+      const parts = [collection(db, "foods"), where("hotelId", "==", H.id)];
+      if (s.cursors[s.page]) parts.push(startAfter(s.cursors[s.page]));
+      parts.push(limit(PAGE + 1));
+      const snap = await getDocs(query(...parts));
+      s.hasNext = snap.docs.length > PAGE;
+      if (s.hasNext) s.cursors[s.page + 1] = snap.docs[PAGE - 1];
+      s.items = snap.docs.slice(0, PAGE).map(d => ({ id: d.id, ...d.data() }));
+      if (!s.items.length && s.page > 0) { s.page--; return load(); }
+    } catch (e) { console.error(e); toast("Could not load menu"); s.items = []; s.hasNext = false; }
+    draw();
+  };
+  pager.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    s.page += +b.dataset.d;
+    load();
+    scrollTo({ top: 0, behavior: "smooth" });
+  });
+  return { load, draw, items: () => s.items, reset() { s.cursors = [null]; s.page = 0; return load(); } };
+})();
+
+let editing = null;
+let veg = true;
+
+$("#fCat").innerHTML = CATS.map(c => `<option>${c}</option>`).join("");
+
+function setVeg(v) {
+  veg = v;
+  document.querySelectorAll("[data-veg]").forEach(b => b.classList.toggle("on", (b.dataset.veg === "1") === v));
+}
+
+function openFood(f) {
+  editing = f || null;
+  $("#foodTitle").textContent = f ? "Edit item" : "Add item";
+  $("#fName").value = f?.name || "";
+  $("#fDesc").value = f?.description || "";
+  $("#fPrice").value = f?.price ?? "";
+  $("#fOrig").value = f?.originalPrice ?? "";
+  $("#fCat").value = f?.category || CATS[0];
+  $("#fEmoji").value = f?.emoji || "";
+  $("#fStock").checked = f ? f.inStock !== false : true;
+  setVeg(f ? f.veg !== false : true);
+  foodPic.set(f?.imageUrl);
+  $("#foodModal").classList.add("open");
+}
+
+const closeFood = () => $("#foodModal").classList.remove("open");
+
+async function saveFood() {
+  const price = Number($("#fPrice").value);
+  const orig = Number($("#fOrig").value);
+  const name = $("#fName").value.trim();
+  if (!name) return toast("Enter item name");
+  if (!(price > 0)) return toast("Enter a valid price");
+  const data = {
+    name, description: $("#fDesc").value.trim(), price,
+    originalPrice: orig > price ? orig : null,
+    category: $("#fCat").value, veg, emoji: $("#fEmoji").value.trim(),
+    imageUrl: foodPic.get(), inStock: $("#fStock").checked
+  };
+  const btn = $("#foodSave");
+  btn.classList.add("loading");
+  btn.disabled = true;
+  try {
+    if (editing) await updateDoc(doc(db, "foods", editing.id), data);
+    else await addDoc(collection(db, "foods"), { ...data, hotelId: H.id, hotelName: H.name, hotelApproved: H.approved === true, createdAt: serverTimestamp() });
+    closeFood();
+    toast(editing ? "Item updated" : "Item added");
+    await menu.load();
+  } catch (e) { console.error(e); toast("Could not save item"); }
+  btn.classList.remove("loading");
+  btn.disabled = false;
+}
+
+async function saveProfile() {
+  const d = {
+    name: $("#pName").value.trim(), cuisine: $("#pCuisine").value.trim(), area: $("#pArea").value.trim(),
+    phone: $("#pPhone").value.trim(), deliveryTime: $("#pTime").value.trim(), emoji: $("#pEmoji").value.trim(),
+    imageUrl: profPic.get()
+  };
+  if (!d.name) return toast("Hotel name is required");
+  const btn = $("#saveProfile");
+  btn.classList.add("loading");
+  btn.disabled = true;
+  try {
+    await updateDoc(doc(db, "hotels", H.id), d);
+    if (d.name !== H.name) {
+      const snap = await getDocs(query(collection(db, "foods"), where("hotelId", "==", H.id)));
+      for (let i = 0; i < snap.docs.length; i += 400) {
+        const b = writeBatch(db);
+        snap.docs.slice(i, i + 400).forEach(x => b.update(x.ref, { hotelName: d.name }));
+        await b.commit();
+      }
+    }
+    Object.assign(H, d);
+    renderTop();
+    toast("Profile saved");
+  } catch (e) { console.error(e); toast("Could not save profile"); }
+  btn.classList.remove("loading");
+  btn.disabled = false;
+}
+
+document.addEventListener("click", async e => {
+  let b;
+  if ((b = e.target.closest("[data-view]"))) return setView(b.dataset.view);
+  if ((b = e.target.closest("[data-otab]"))) {
+    otab = b.dataset.otab;
+    document.querySelectorAll("[data-otab]").forEach(x => x.classList.toggle("on", x === b));
+    $("#histRefresh").hidden = otab !== "history";
+    return otab === "history" ? loadHistory() : renderOrders();
+  }
+  if ((b = e.target.closest("[data-set]"))) return setStatus(b.dataset.set, b.dataset.to);
+  if ((b = e.target.closest("[data-edit]"))) return openFood(menu.items().find(f => f.id === b.dataset.edit));
+  if ((b = e.target.closest("[data-del]"))) {
+    if (!confirm("Delete this item?")) return;
+    try { await deleteDoc(doc(db, "foods", b.dataset.del)); toast("Item deleted"); menu.load(); }
+    catch (err) { console.error(err); toast("Could not delete item"); }
+  }
+});
+
+document.addEventListener("change", async e => {
+  const t = e.target;
+  if (t.dataset.stock) {
+    try {
+      await updateDoc(doc(db, "foods", t.dataset.stock), { inStock: t.checked });
+      const f = menu.items().find(x => x.id === t.dataset.stock);
+      if (f) f.inStock = t.checked;
+      menu.draw();
+    } catch (err) { console.error(err); t.checked = !t.checked; toast("Could not update"); }
+  }
+});
+
+$("#openSw").addEventListener("change", async e => {
+  const v = e.target.checked;
+  try {
+    await updateDoc(doc(db, "hotels", H.id), { isOpen: v });
+    H.isOpen = v;
+    renderTop();
+  } catch (err) { console.error(err); e.target.checked = !v; toast("Could not update"); }
+});
+
+document.querySelectorAll("[data-veg]").forEach(b => b.addEventListener("click", () => setVeg(b.dataset.veg === "1")));
+$("#addFood").addEventListener("click", () => openFood());
+$("#foodClose").addEventListener("click", closeFood);
+$("#foodModal").addEventListener("click", e => { if (e.target.id === "foodModal" && confirm("Discard changes?")) closeFood(); });
+$("#foodSave").addEventListener("click", saveFood);
+$("#saveProfile").addEventListener("click", saveProfile);
+$("#histRefresh").addEventListener("click", loadHistory);
+$("#logoutBtn").addEventListener("click", logout);
+$("#year").textContent = new Date().getFullYear();
+
+onSession(s => {
+  if (s.user && s.hotel) { H = s.hotel; showDash(); }
+  else showLanding();
+});
+
+$("#foodSearch").addEventListener("input", () => {
+  $("#foodSearchClear").hidden = !$("#foodSearch").value.trim();
+  menu.draw();
+});
+
+$("#foodSearchClear").addEventListener("click", () => {
+  $("#foodSearch").value = "";
+  $("#foodSearchClear").hidden = true;
+  menu.draw();
+  $("#foodSearch").focus();
+});

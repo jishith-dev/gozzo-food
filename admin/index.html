@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<title>Gozzo Admin</title>
+<meta name="description" content="Gozzo Admin Dashboard — manage food orders, restaurant partners, food listings, and users from one convenient dashboard.">
+<link rel="icon" type="image/x-icon" href="assets/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<meta name="robots" content="noindex, nofollow">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="login" class="login">
+  <div class="card auth">
+    <div class="lock"><img src="assets/icons/lock.svg" alt="Lock" /></div>
+    <h1>Gozzo Admin</h1>
+    <p class="sub">Authorised staff only.</p>
+    <form id="authForm" novalidate>
+      <div class="field"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="username"></div>
+      <div class="field"><label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password"></div>
+      <p class="msg" id="authMsg"></p>
+      <button class="btn btn-green block" id="authSubmit" type="submit">Sign in</button>
+    </form>
+  </div>
+</div>
+
+<div id="dash" class="dash" hidden>
+  <aside class="side">
+    <a href="#" class="logo">Go<em>zzo</em> <small>Admin</small></a>
+    <nav>
+      <button data-view="dashboard" class="on"><span><img src="assets/icons/stats.svg" alt="Dashboard" /></span><b>Dashboard</b></button>
+      <button data-view="orders"><span><img src="assets/icons/orders.svg" alt="orders" /></span><b>Orders</b></button>
+      <button data-view="hotels"><span>🏨</span><b>Hotels</b><i class="badge" id="pendBadge" hidden>0</i></button>
+      <button data-view="foods"><span><img src="assets/icons/meals.svg" alt="Food" /></span><b>Foods</b></button>
+      <button data-view="users"><span><img src="assets/icons/users.svg" alt="Users" /></span><b>Users</b></button>
+    </nav>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <div><h1 id="viewTitle">Dashboard</h1><small id="adminEmail"></small></div>
+      <div class="top-r">
+        <button class="btn btn-green sm" id="addBtn" hidden>+ Add</button>
+        <button class="btn btn-ghost sm" id="logoutBtn">Log out</button>
+      </div>
+    </header>
+
+    <section id="vDashboard">
+      <div class="stats" id="stats"></div>
+      <div class="panels">
+        <div class="panel"><h3>Pending hotels</h3><div id="pendList"></div></div>
+        <div class="panel"><h3>Recent orders</h3><div id="recentList"></div></div>
+      </div>
+    </section>
+
+    <section id="vOrders" hidden>
+
+<div class="filters">
+  <input id="oSearch" type="search" placeholder="Search orders, customers, phone, hotel..." aria-label="Search orders">
+  <select id="oStatus"><option value="">All statuses</option></select>
+  <select id="oHotel"><option value="">All hotels</option></select>
+  <button class="btn btn-ghost sm" id="oRefresh">↻ Refresh</button>
+</div>
+<div class="orders" id="orderList"></div>
+<div class="pager" id="orderPager"></div>
+    </section>
+
+    <section id="vHotels" hidden>
+      <div class="seg" id="hTabs">
+        <button data-htab="all" class="on">All</button>
+        <button data-htab="pending">Pending</button>
+        <button data-htab="approved">Approved</button>
+      </div>
+      
+<div class="filters">
+  <input id="hSearch" type="search" placeholder="Search hotels, cuisine, area, phone..." aria-label="Search hotels">
+</div>
+
+      <div class="grid" id="hotelGrid"></div>
+      <div class="pager" id="hotelPager"></div>
+    </section>
+
+    <section id="vFoods" hidden>
+      <div class="filters">
+        <select id="fHotelF"><option value="">All hotels</option></select>
+        <select id="fCatF"><option value="">All categories</option></select>
+        <select id="fStockF"><option value="">Any stock</option><option value="1">In stock</option><option value="0">Sold out</option></select>
+      </div>
+      
+<div class="filters">
+  <input id="fSearch" type="search" placeholder="Search foods, category, hotel..." aria-label="Search foods">
+</div>
+
+      <div class="grid" id="foodGrid"></div>
+      <div class="pager" id="foodPager"></div>
+    </section>
+
+    <section id="vUsers" hidden>
+      <div class="seg" id="uTabs">
+        <button data-utab="" class="on">All</button>
+        <button data-utab="user">Customers</button>
+        <button data-utab="hotel">Hotels</button>
+        <button data-utab="admin">Admins</button>
+      </div>
+      
+<div class="filters">
+  <input id="uSearch" type="search" placeholder="Search users, email, phone, UID..." aria-label="Search users">
+</div>
+
+      <div class="ulist" id="userList"></div>
+      <div class="pager" id="userPager"></div>
+    </section>
+  </div>
+</div>
+
+<div class="modal-overlay" id="hotelModal">
+  <div class="modal">
+    <div class="modal-top"><h2 id="hTitle">Hotel</h2><button class="x" data-close="hotelModal" aria-label="Close">✕</button></div>
+    <div class="modal-pad">
+      <div class="field"><label>Photo</label>
+        <div class="pick"><div class="prev" id="hPrev"></div>
+          <div class="pick-ctl">
+            <label class="btn btn-ghost sm up">Upload photo<input type="file" id="hFile" accept="image/*" hidden></label>
+            <input type="text" id="hUrl" placeholder="or paste image URL">
+            <button type="button" class="link" id="hClear">Remove</button>
+          </div></div></div>
+      <div class="field"><label for="hName">Name</label><input id="hName" type="text"></div>
+      <div class="two">
+        <div class="field"><label for="hCuisine">Cuisine</label><input id="hCuisine" type="text"></div>
+        <div class="field"><label for="hArea">Area</label><input id="hArea" type="text"></div>
+      </div>
+      <div class="two">
+        <div class="field"><label for="hPhone">Phone</label><input id="hPhone" type="tel"></div>
+        <div class="field"><label for="hTime">Delivery time</label><input id="hTime" type="text"></div>
+      </div>
+      <div class="two">
+        <div class="field"><label for="hEmoji">Emoji</label><input id="hEmoji" type="text" maxlength="4"></div>
+        <div class="field"><label for="hRating">Rating</label><input id="hRating" type="number" step="0.1" min="0" max="5"></div>
+      </div>
+      <div class="field"><label for="hOwner">Owner UID</label><input id="hOwner" type="text"></div>
+      <div class="two">
+        <label class="open-sw in"><span>Approved</span><span class="sw"><input type="checkbox" id="hApproved"><i></i></span></label>
+        <label class="open-sw in"><span>Open</span><span class="sw"><input type="checkbox" id="hOpen"><i></i></span></label>
+      </div>
+      <button class="btn btn-green block" id="hSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="foodModal">
+  <div class="modal">
+    <div class="modal-top"><h2 id="fTitle">Food item</h2><button class="x" data-close="foodModal" aria-label="Close">✕</button></div>
+    <div class="modal-pad">
+      <div class="field"><label>Photo</label>
+        <div class="pick"><div class="prev" id="fPrev"></div>
+          <div class="pick-ctl">
+            <label class="btn btn-ghost sm up">Upload photo<input type="file" id="fFile" accept="image/*" hidden></label>
+            <input type="text" id="fUrl" placeholder="or paste image URL">
+            <button type="button" class="link" id="fClear">Remove</button>
+          </div></div></div>
+      <div class="field"><label for="fHotel">Hotel</label><select id="fHotel"></select></div>
+      <div class="field"><label for="fName">Item name</label><input id="fName" type="text"></div>
+      <div class="field"><label for="fDesc">Description</label><textarea id="fDesc" maxlength="120"></textarea></div>
+      <div class="two">
+        <div class="field"><label for="fPrice">Price (₹)</label><input id="fPrice" type="number" min="1"></div>
+        <div class="field"><label for="fOrig">Original price</label><input id="fOrig" type="number" min="1"></div>
+      </div>
+      <div class="two">
+        <div class="field"><label for="fCat">Category</label><select id="fCat"></select></div>
+        <div class="field"><label for="fEmoji">Emoji</label><input id="fEmoji" type="text" maxlength="4"></div>
+      </div>
+      <div class="two">
+        <div class="field"><label>Type</label>
+          <div class="seg2"><button type="button" data-veg="1" class="on">🟢 Veg</button><button type="button" data-veg="0">🔴 Non-veg</button></div></div>
+        <div class="field"><label>Availability</label>
+          <label class="open-sw in"><span>In stock</span><span class="sw"><input type="checkbox" id="fStock" checked><i></i></span></label></div>
+      </div>
+      <button class="btn btn-green block" id="fSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="userModal">
+  <div class="modal">
+    <div class="modal-top"><h2>Edit user</h2><button class="x" data-close="userModal" aria-label="Close">✕</button></div>
+    <div class="modal-pad">
+      <div class="field"><label for="uEmail">Email</label><input id="uEmail" type="text" disabled></div>
+      <div class="field"><label for="uName">Name</label><input id="uName" type="text"></div>
+      <div class="field"><label for="uPhone">Phone</label><input id="uPhone" type="tel"></div>
+      <div class="field"><label for="uPlace">Place</label><input id="uPlace" type="text"></div>
+      <div class="field"><label for="uAddress">Address</label><textarea id="uAddress"></textarea></div>
+      <div class="two">
+        <div class="field"><label for="uRole">Role</label><select id="uRole"><option value="user">Customer</option><option value="hotel">Hotel</option><option value="admin">Admin</option></select></div>
+        <div class="field"><label>Blocked</label><label class="open-sw in"><span>Block orders</span><span class="sw"><input type="checkbox" id="uBlocked"><i></i></span></label></div>
+      </div>
+      <button class="btn btn-green block" id="uSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="ordersModal">
+  <div class="modal wide">
+    <div class="modal-top"><h2 id="omTitle">Orders</h2><button class="x" data-close="ordersModal" aria-label="Close">✕</button></div>
+    <div class="modal-pad"><div class="orders one" id="omBody"></div></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="pwModal">
+  <div class="modal small">
+    <div class="modal-top"><h2>Confirm it's you</h2></div>
+    <div class="modal-pad">
+      <p class="sub" id="pwText"></p>
+      <div class="field"><label for="pwInput">Password</label><input id="pwInput" type="password" autocomplete="current-password"></div>
+      <p class="msg" id="pwErr"></p>
+      <div class="two"><button class="btn btn-ghost" id="pwCancel">Cancel</button><button class="btn btn-green" id="pwOk">Confirm</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

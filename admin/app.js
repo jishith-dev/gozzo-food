@@ -1,0 +1,801 @@
+import { auth, db } from "./firebase.js";
+import { reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
+import {
+  collection, doc, addDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit,
+  startAfter, writeBatch, serverTimestamp, Timestamp
+} from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+import { session, onSession, logout, note } from "./auth.js";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const inr = n => "₹" + Number(n || 0).toLocaleString("en-IN");
+
+const CATS = ["Biryani", "Meals", "North Indian", "South Indian", "Chinese", "Pizza", "Burger", "Sandwich", "Rolls & Wraps", "Chicken", "Seafood", "Snacks", "Bakery", "Desserts", "Ice Cream", "Juices", "Drinks"];
+const STATUSES = ["placed", "accepted", "preparing", "out_for_delivery", "delivered", "cancelled"];
+const LABEL = { placed: "New", accepted: "Accepted", preparing: "Preparing", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
+const ACTIVE = STATUSES.slice(0, 4);
+const ROLE = { user: "Customer", hotel: "Hotel", admin: "Admin" };
+const TITLES = { dashboard: "Dashboard", orders: "Orders", hotels: "Hotels", foods: "Foods", users: "Users" };
+
+const hotels = new Map();
+const users = new Map();
+let view = "dashboard";
+let htab = "all";
+let utab = "";
+let modalOrders = [];
+
+const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo">${esc(o.emoji) || "🍽️"}</span>`;
+const when = o => o.createdAt?.toDate?.().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) || "Just now";
+const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""));
+
+function toast(m) {
+  const t = $("#toast");
+  t.textContent = m;
+  t.classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.remove("show"), 2800);
+}
+
+function resize(file, max = 480) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const r = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * r);
+      c.height = Math.round(img.height * r);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL("image/jpeg", 0.72));
+    };
+    img.onerror = rej;
+    img.src = url;
+  });
+}
+
+function picker(p) {
+  let val = "";
+  const prev = $(`#${p}Prev`), url = $(`#${p}Url`), file = $(`#${p}File`);
+  const show = () => {
+    prev.innerHTML = val ? `<img src="${esc(val)}" alt="">` : "<span>No photo</span>";
+    url.value = val.startsWith("data:") ? "" : val;
+  };
+  file.addEventListener("change", async () => {
+    const f = file.files[0];
+    if (!f) return;
+    try { val = await resize(f); show(); } catch { toast("Could not read image"); }
+    file.value = "";
+  });
+  url.addEventListener("input", () => { val = url.value.trim(); prev.innerHTML = val ? `<img src="${esc(val)}" alt="">` : "<span>No photo</span>"; });
+  $(`#${p}Clear`).addEventListener("click", () => { val = ""; show(); });
+  show();
+  return { get: () => val, set: v => { val = v || ""; show(); } };
+}
+
+const hotelPic = picker("h");
+const foodPic = picker("f");
+
+let lastAuth = 0;
+let pwRes = null;
+const closePw = () => $("#pwModal").classList.remove("open");
+
+function sensitive(text) {
+  if (Date.now() - lastAuth < 120000) return Promise.resolve(true);
+  $("#pwText").textContent = text;
+  $("#pwInput").value = "";
+  $("#pwErr").textContent = "";
+  $("#pwErr").className = "msg";
+  $("#pwModal").classList.add("open");
+  $("#pwInput").focus();
+  return new Promise(r => (pwRes = r));
+}
+
+async function pwConfirm() {
+  try {
+    await reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, $("#pwInput").value));
+    lastAuth = Date.now();
+    closePw();
+    pwRes?.(true);
+  } catch {
+    $("#pwErr").textContent = "Incorrect password";
+    $("#pwErr").className = "msg err";
+  }
+}
+
+$("#pwOk").addEventListener("click", pwConfirm);
+$("#pwInput").addEventListener("keydown", e => { if (e.key === "Enter") pwConfirm(); });
+$("#pwCancel").addEventListener("click", () => { closePw(); pwRes?.(false); });
+
+
+function makeList({ col, size, grid, pagerEl, render, empty, order, sort, searchEl, searchFields }) {
+  const s = { filters: [], cursors: [null], page: 0, items: [], hasNext: false, noOrder: false };
+  const sk = Array(4).fill('<div class="sk"><div class="media"></div><div class="body"><i></i><i></i></div></div>').join("");
+
+  const draw = () => {
+    grid.innerHTML = s.items.length ? s.items.map(render).join("") : `<div class="empty"><b>🗂️</b>${empty}</div>`;
+    pagerEl.innerHTML = s.page || s.hasNext
+      ? `<button data-d="-1" ${s.page ? "" : "disabled"}>‹</button><span>Page ${s.page + 1}</span><button data-d="1" ${s.hasNext ? "" : "disabled"}>›</button>`
+      : "";
+  };
+
+  const run = useOrder => {
+    const parts = [collection(db, col), ...s.filters.map(f => where(...f))];
+    if (order && useOrder) parts.push(orderBy(...order));
+    if (s.cursors[s.page]) parts.push(startAfter(s.cursors[s.page]));
+    parts.push(limit(size + 1));
+    return getDocs(query(...parts));
+  };
+
+  const load = async () => {
+    grid.innerHTML = sk;
+
+    const term = searchEl?.value.trim().toLocaleLowerCase("en-IN");
+
+    if (term) {
+      try {
+        const parts = [collection(db, col), ...s.filters.map(f => where(...f))];
+        const snap = await getDocs(query(...parts));
+
+        let results = snap.docs
+          .map(d => ({ id: d.id, ...d.data() }))
+          .filter(item => searchFields(item).some(value =>
+            String(value ?? "").toLocaleLowerCase("en-IN").includes(term)
+          ));
+
+        const cmp = sort || (order
+          ? (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)
+          : null);
+
+        if (cmp) results.sort(cmp);
+
+        const start = s.page * size;
+        s.items = results.slice(start, start + size);
+        s.hasNext = start + size < results.length;
+
+        if (!s.items.length && s.page > 0) {
+          s.page--;
+          return load();
+        }
+
+        return draw();
+      } catch (e) {
+        console.error(e);
+        toast("Could not search data");
+        s.items = [];
+        s.hasNext = false;
+        return draw();
+      }
+    }
+
+    let snap;
+
+    try {
+      try {
+        snap = await run(!s.noOrder);
+      } catch (e) {
+        if (!order || s.noOrder || e.code !== "failed-precondition") throw e;
+        console.error(e);
+        toast("Sorting needs an index. Open the browser console for the link.");
+        s.noOrder = true;
+        s.cursors = [null];
+        s.page = 0;
+        snap = await run(false);
+      }
+    } catch (e) {
+      console.error(e);
+      toast("Could not load data");
+      s.items = [];
+      s.hasNext = false;
+      return draw();
+    }
+
+    s.hasNext = snap.docs.length > size;
+    if (s.hasNext) s.cursors[s.page + 1] = snap.docs[size - 1];
+
+    s.items = snap.docs.slice(0, size).map(d => ({ id: d.id, ...d.data() }));
+
+    if (!s.items.length && s.page > 0) {
+      s.page--;
+      return load();
+    }
+
+    if (sort) s.items.sort(sort);
+    draw();
+  };
+
+  pagerEl.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    s.page += Number(b.dataset.d);
+    load();
+    scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  return {
+    load,
+    redraw: draw,
+    items: () => s.items,
+    reset(filters) {
+      s.filters = filters;
+      s.cursors = [null];
+      s.page = 0;
+      s.noOrder = false;
+      return load();
+    },
+    search() {
+      s.page = 0;
+      s.cursors = [null];
+      return load();
+    }
+  };
+}
+
+
+function orderCard(o) {
+  const loc = o.location || {};
+  const flag = loc.status === "out" ? `<p class="flag"><img src=\"assets/icons/warning.svg\" alt=\"Warning\">Outside delivery area · ${esc(loc.distanceKm)} km</p>` : loc.status === "denied" ? '<p class="flag soft">Location not shared</p>' : "";
+  const map = loc.lat != null ? `<a href="https://maps.google.com/?q=${loc.lat},${loc.lng}" target="_blank" rel="noopener">Open map</a>` : "";
+  return `
+<article class="order ${esc(o.status)}">
+  <div class="o-head"><b>#${esc(o.id.slice(0, 6).toUpperCase())}</b>
+    <select class="st" data-status="${esc(o.id)}">${STATUSES.map(s => `<option value="${s}" ${s === o.status ? "selected" : ""}>${LABEL[s]}</option>`).join("")}</select></div>
+  <p class="o-time">${esc(when(o))} · ${esc(o.hotelName)} · ${o.userType === "user" ? "Customer" : "Guest"}</p>
+  <div class="o-cust"><strong>${esc(o.name)}</strong><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
+  <p class="o-addr">${esc(o.address)}, ${esc(o.place)} ${map}</p>
+  ${flag}
+  ${o.note ? `<p class="o-note">📝 ${esc(o.note)}</p>` : ""}
+  <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
+  <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
+  <div class="o-acts"><button class="btn btn-ghost sm" data-odel="${esc(o.id)}">Delete order</button></div>
+</article>`;
+}
+
+function hotelCard(h) {
+  hotels.set(h.id, h);
+  return `
+<article class="hcard">
+  <div class="media">${media(h)}</div>
+  <div class="body">
+    <h3>${esc(h.name)}</h3>
+    <p>${esc(h.cuisine)} · ${esc(h.area)}<br>${esc(h.phone || "")}</p>
+    <div class="pills"><span class="pill ${h.approved ? "" : "warn"}">${h.approved ? "Approved" : "Pending"}</span><span class="pill ${h.isOpen === false ? "off" : ""}">${h.isOpen === false ? "Closed" : "Open"}</span></div>
+    <div class="acts three">
+      <button class="mini ${h.approved ? "" : "ok"}" data-happ="${esc(h.id)}">${h.approved ? "Unapprove" : "Approve"}</button>
+      <button class="mini" data-hedit="${esc(h.id)}">Edit</button>
+      <button class="mini del" data-hdel="${esc(h.id)}">Delete</button>
+    </div>
+  </div>
+</article>`;
+}
+
+function foodCard(f) {
+  return `
+<article class="fcard ${f.inStock === false ? "off" : ""}">
+  <div class="media">${media(f)}${f.inStock === false ? '<span class="tag">Sold out</span>' : ""}</div>
+  <div class="body">
+    <div class="row"><span class="veg ${f.veg === false ? "nv" : ""}"></span><h3>${esc(f.name)}</h3></div>
+    <p class="by">${esc(f.hotelName)} · ${esc(f.category || "")}</p>
+    <div class="foot">
+      <div class="price">${inr(f.price)}${f.originalPrice > f.price ? `<s>${inr(f.originalPrice)}</s>` : ""}</div>
+      <label class="sw" title="In stock"><input type="checkbox" data-stock="${esc(f.id)}" ${f.inStock !== false ? "checked" : ""}><i></i></label>
+    </div>
+    <div class="acts two"><button class="mini" data-fedit="${esc(f.id)}">Edit</button><button class="mini del" data-fdel="${esc(f.id)}">Delete</button></div>
+  </div>
+</article>`;
+}
+
+function userRow(u) {
+  users.set(u.id, u);
+  const me = u.id === session.user?.uid;
+  return `
+<div class="u">
+  <div class="av">${esc((u.name || u.email || "?")[0].toUpperCase())}</div>
+  <div class="u-info"><b>${esc(u.name || "—")}</b><small>${esc(u.email)}</small><small>${esc(u.phone || "")}</small></div>
+  <span class="pill ${esc(u.role)}">${ROLE[u.role] || esc(u.role)}</span>
+  ${u.blocked ? '<span class="pill cancelled">Blocked</span>' : ""}
+  <div class="acts">
+    <button class="mini" data-uorders="${esc(u.id)}">Orders</button>
+    <button class="mini" data-uedit="${esc(u.id)}">Edit</button>
+    ${me ? "" : `<button class="mini" data-ublock="${esc(u.id)}">${u.blocked ? "Unblock" : "Block"}</button><button class="mini del" data-udel="${esc(u.id)}">Delete</button>`}
+  </div>
+</div>`;
+}
+
+
+const lists = {
+  orders: makeList({
+    col: "orders",
+    size: 10,
+    grid: $("#orderList"),
+    pagerEl: $("#orderPager"),
+    render: orderCard,
+    empty: "No orders found",
+    order: ["createdAt", "desc"],
+    searchEl: $("#oSearch"),
+    searchFields: o => [
+      o.id, o.name, o.phone, o.hotelName, o.hotelId,
+      o.address, o.place, o.status, o.note,
+      ...(o.items || []).map(i => i.name)
+    ]
+  }),
+
+  hotels: makeList({
+    col: "hotels",
+    size: 12,
+    grid: $("#hotelGrid"),
+    pagerEl: $("#hotelPager"),
+    render: hotelCard,
+    empty: "No hotels found",
+    sort: byName,
+    searchEl: $("#hSearch"),
+    searchFields: h => [
+      h.id, h.name, h.cuisine, h.area, h.phone, h.ownerUid
+    ]
+  }),
+
+  foods: makeList({
+    col: "foods",
+    size: 12,
+    grid: $("#foodGrid"),
+    pagerEl: $("#foodPager"),
+    render: foodCard,
+    empty: "No items found",
+    sort: byName,
+    searchEl: $("#fSearch"),
+    searchFields: f => [
+      f.id, f.name, f.category, f.hotelName, f.hotelId, f.description
+    ]
+  }),
+
+  users: makeList({
+    col: "users",
+    size: 15,
+    grid: $("#userList"),
+    pagerEl: $("#userPager"),
+    render: userRow,
+    empty: "No users found",
+    sort: byName,
+    searchEl: $("#uSearch"),
+    searchFields: u => [
+      u.id, u.name, u.email, u.phone, u.role, u.place, u.address
+    ]
+  })
+};
+
+
+const filters = {
+  orders: () => [["#oStatus", "status"], ["#oHotel", "hotelId"]].filter(([s]) => $(s).value).map(([s, f]) => [f, "==", $(s).value]),
+  hotels: () => htab === "pending" ? [["approved", "==", false]] : htab === "approved" ? [["approved", "==", true]] : [],
+  foods: () => {
+    const f = [];
+    if ($("#fHotelF").value) f.push(["hotelId", "==", $("#fHotelF").value]);
+    if ($("#fCatF").value) f.push(["category", "==", $("#fCatF").value]);
+    if ($("#fStockF").value) f.push(["inStock", "==", $("#fStockF").value === "1"]);
+    return f;
+  },
+  users: () => utab ? [["role", "==", utab]] : []
+};
+
+async function loadHotels() {
+  try {
+    const snap = await getDocs(query(collection(db, "hotels"), limit(500)));
+    hotels.clear();
+    snap.docs.forEach(d => hotels.set(d.id, { id: d.id, ...d.data() }));
+  } catch (e) { console.error(e); }
+  const opts = [...hotels.values()].sort(byName).map(h => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join("");
+  [["#oHotel", "All hotels"], ["#fHotelF", "All hotels"]].forEach(([s, l]) => {
+    const v = $(s).value;
+    $(s).innerHTML = `<option value="">${l}</option>` + opts;
+    $(s).value = v;
+  });
+  const v = $("#fHotel").value;
+  $("#fHotel").innerHTML = opts;
+  if (v) $("#fHotel").value = v;
+}
+
+async function loadDash() {
+  const cnt = (col, ...w) => getCountFromServer(query(collection(db, col), ...w.map(x => where(...x)))).then(r => r.data().count);
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  try {
+    const [nh, np, nu, nf, no, na, today, pend, recent] = await Promise.all([
+      cnt("hotels"), cnt("hotels", ["approved", "==", false]), cnt("users"), cnt("foods"), cnt("orders"), cnt("orders", ["status", "in", ACTIVE]),
+      getDocs(query(collection(db, "orders"), where("createdAt", ">=", Timestamp.fromDate(start)), limit(500))),
+      getDocs(query(collection(db, "hotels"), where("approved", "==", false), limit(5))),
+      getDocs(query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(6)))
+    ]);
+    const td = today.docs.map(d => d.data());
+    const rev = td.filter(o => o.status !== "cancelled").reduce((a, o) => a + (o.total || 0), 0);
+    const cards = [
+      ["Revenue today", inr(rev), "excl. cancelled"], ["Orders today", td.length, ""],
+      ["Active orders", na, "in progress", "orders"],
+      ["Pending hotels", np, np ? "needs approval" : "all clear", "hotels", np ? "warn" : ""],
+      ["Hotels", nh, "", "hotels"], ["Foods", nf, "", "foods"], ["Users", nu, "", "users"], ["All orders", no, "", "orders"]
+    ];
+    $("#stats").innerHTML = cards.map(([l, v, s, go, c]) => `<${go ? "button" : "div"} class="stat ${c || ""}" ${go ? `data-go="${go}" ${l === "Pending hotels" ? 'data-htab="pending"' : ""}` : ""}><span>${l}</span><strong>${v}</strong>${s ? `<small>${s}</small>` : ""}</${go ? "button" : "div"}>`).join("");
+    const pb = $("#pendBadge");
+    pb.hidden = !np;
+    pb.textContent = np;
+    const pl = pend.docs.map(d => ({ id: d.id, ...d.data() }));
+    pl.forEach(h => hotels.set(h.id, h));
+    $("#pendList").innerHTML = pl.length
+      ? pl.map(h => `<div class="rowi"><div><b>${esc(h.name)}</b><small>${esc(h.cuisine)} · ${esc(h.area)}</small></div><div class="r"><button class="mini ok" data-happ="${esc(h.id)}">Approve</button></div></div>`).join("")
+      : '<p class="sub">No hotels waiting for approval.</p>';
+    $("#recentList").innerHTML = recent.docs.length
+      ? recent.docs.map(d => { const o = d.data(); return `<div class="rowi"><div><b>#${esc(d.id.slice(0, 6).toUpperCase())} · ${esc(o.name)}</b><small>${esc(o.hotelName)} · ${inr(o.total)}</small></div><div class="r"><span class="pill ${esc(o.status)}">${LABEL[o.status] || esc(o.status)}</span></div></div>`; }).join("")
+      : '<p class="sub">No orders yet.</p>';
+  } catch (e) { console.error(e); toast("Could not load dashboard"); }
+}
+
+const loaders = {
+  dashboard: loadDash,
+  orders: () => lists.orders.reset(filters.orders()),
+  hotels: () => lists.hotels.reset(filters.hotels()),
+  foods: () => lists.foods.reset(filters.foods()),
+  users: () => lists.users.reset(filters.users())
+};
+
+function setView(v) {
+  view = v;
+  Object.keys(TITLES).forEach(k => ($("#v" + k[0].toUpperCase() + k.slice(1)).hidden = k !== v));
+  document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === v));
+  $("#viewTitle").textContent = TITLES[v];
+  $("#addBtn").hidden = !(v === "hotels" || v === "foods");
+  $("#addBtn").textContent = v === "hotels" ? "+ Add hotel" : "+ Add item";
+  scrollTo(0, 0);
+  loaders[v]();
+}
+
+function setHtab(t) {
+  htab = t;
+  document.querySelectorAll("[data-htab]").forEach(b => b.classList.toggle("on", b.dataset.htab === t && b.closest("#hTabs")));
+}
+
+async function patchOrder(id, status) {
+  try {
+    await updateDoc(doc(db, "orders", id), { status });
+    [lists.orders.items(), modalOrders].forEach(l => { const o = l.find(x => x.id === id); if (o) o.status = status; });
+    lists.orders.redraw();
+    if ($("#ordersModal").classList.contains("open")) renderModalOrders();
+    toast("Order updated");
+    if (view === "dashboard") loadDash();
+  } catch (e) { console.error(e); toast("Could not update order"); loaders[view](); }
+}
+
+async function delOrder(id) {
+  if (!confirm("Delete this order permanently?")) return;
+  if (!await sensitive("Deleting an order cannot be undone.")) return;
+  try {
+    await deleteDoc(doc(db, "orders", id));
+    modalOrders = modalOrders.filter(o => o.id !== id);
+    if ($("#ordersModal").classList.contains("open")) renderModalOrders();
+    toast("Order deleted");
+    loaders[view]();
+  } catch (e) { console.error(e); toast("Could not delete order"); }
+}
+
+async function toggleApprove(id) {
+  const h = hotels.get(id);
+  if (!h) return;
+  const v = !h.approved;
+  try {
+    await updateDoc(doc(db, "hotels", id), { approved: v });
+    await syncApproved(id, v);
+    h.approved = v;
+    toast(v ? "Hotel approved" : "Hotel unapproved");
+    loaders[view]();
+  } catch (e) { console.error(e); toast("Could not update hotel"); }
+}
+
+async function syncApproved(id, val) {
+  const snap = await getDocs(query(collection(db, "foods"), where("hotelId", "==", id)));
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const b = writeBatch(db);
+    snap.docs.slice(i, i + 400).forEach(x => b.update(x.ref, { hotelApproved: val }));
+    await b.commit();
+  }
+}
+
+async function renameFoods(id, name) {
+  const snap = await getDocs(query(collection(db, "foods"), where("hotelId", "==", id)));
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const b = writeBatch(db);
+    snap.docs.slice(i, i + 400).forEach(x => b.update(x.ref, { hotelName: name }));
+    await b.commit();
+  }
+}
+
+async function delHotel(id) {
+  const h = hotels.get(id);
+  if (!h || !confirm(`Delete ${h.name} and all its menu items?`)) return;
+  if (!await sensitive("This deletes the hotel and every item on its menu.")) return;
+  try {
+    const snap = await getDocs(query(collection(db, "foods"), where("hotelId", "==", id)));
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const b = writeBatch(db);
+      snap.docs.slice(i, i + 400).forEach(x => b.delete(x.ref));
+      await b.commit();
+    }
+    await deleteDoc(doc(db, "hotels", id));
+    hotels.delete(id);
+    await loadHotels();
+    toast("Hotel deleted");
+    loaders[view]();
+  } catch (e) { console.error(e); toast("Could not delete hotel"); }
+}
+
+let editHotel = null;
+function openHotel(h) {
+  editHotel = h || null;
+  $("#hTitle").textContent = h ? "Edit hotel" : "Add hotel";
+  $("#hName").value = h?.name || "";
+  $("#hCuisine").value = h?.cuisine || "";
+  $("#hArea").value = h?.area || "";
+  $("#hPhone").value = h?.phone || "";
+  $("#hTime").value = h?.deliveryTime || "30–40 min";
+  $("#hEmoji").value = h?.emoji || "";
+  $("#hRating").value = h?.rating ?? "";
+  $("#hOwner").value = h?.ownerUid || "";
+  $("#hApproved").checked = h ? !!h.approved : true;
+  $("#hOpen").checked = h ? h.isOpen !== false : true;
+  hotelPic.set(h?.imageUrl);
+  $("#hotelModal").classList.add("open");
+}
+
+async function saveHotel() {
+  const r = parseFloat($("#hRating").value);
+  const d = {
+    name: $("#hName").value.trim(), cuisine: $("#hCuisine").value.trim(), area: $("#hArea").value.trim(),
+    phone: $("#hPhone").value.trim(), deliveryTime: $("#hTime").value.trim(), emoji: $("#hEmoji").value.trim(),
+    rating: isNaN(r) ? null : r, ownerUid: $("#hOwner").value.trim(),
+    approved: $("#hApproved").checked, isOpen: $("#hOpen").checked, imageUrl: hotelPic.get()
+  };
+  if (!d.name) return toast("Name is required");
+  const btn = $("#hSave");
+  btn.classList.add("loading");
+  btn.disabled = true;
+  try {
+    if (editHotel) {
+      await updateDoc(doc(db, "hotels", editHotel.id), d);
+      
+      if (d.name !== editHotel.name) await renameFoods(editHotel.id, d.name);
+      if (!!editHotel.approved !== d.approved) await syncApproved(editHotel.id, d.approved);  
+    } else await addDoc(collection(db, "hotels"), { ...d, createdAt: serverTimestamp() });
+    $("#hotelModal").classList.remove("open");
+    toast("Hotel saved");
+    await loadHotels();
+    loaders[view]();
+  } catch (e) { console.error(e); toast("Could not save hotel"); }
+  btn.classList.remove("loading");
+  btn.disabled = false;
+}
+
+let editFood = null;
+let veg = true;
+const setVeg = v => { veg = v; document.querySelectorAll("[data-veg]").forEach(b => b.classList.toggle("on", (b.dataset.veg === "1") === v)); };
+
+function openFood(f) {
+  if (!hotels.size) return toast("Add a hotel first");
+  editFood = f || null;
+  $("#fTitle").textContent = f ? "Edit item" : "Add item";
+  $("#fHotel").value = f?.hotelId || $("#fHotelF").value || [...hotels.keys()][0];
+  $("#fName").value = f?.name || "";
+  $("#fDesc").value = f?.description || "";
+  $("#fPrice").value = f?.price ?? "";
+  $("#fOrig").value = f?.originalPrice ?? "";
+  $("#fCat").value = f?.category || CATS[0];
+  $("#fEmoji").value = f?.emoji || "";
+  $("#fStock").checked = f ? f.inStock !== false : true;
+  setVeg(f ? f.veg !== false : true);
+  foodPic.set(f?.imageUrl);
+  $("#foodModal").classList.add("open");
+}
+
+async function saveFood() {
+  const price = Number($("#fPrice").value);
+  const orig = Number($("#fOrig").value);
+  const name = $("#fName").value.trim();
+  const hid = $("#fHotel").value;
+  if (!name) return toast("Enter item name");
+  if (!(price > 0)) return toast("Enter a valid price");
+  if (!hotels.has(hid)) return toast("Select a hotel");
+  const d = {
+   hotelId: hid, hotelName: hotels.get(hid).name, hotelApproved: hotels.get(hid).approved === true, name, description: $("#fDesc").value.trim(), price,
+    originalPrice: orig > price ? orig : null, category: $("#fCat").value, veg, emoji: $("#fEmoji").value.trim(),
+    imageUrl: foodPic.get(), inStock: $("#fStock").checked
+  };
+  const btn = $("#fSave");
+  btn.classList.add("loading");
+  btn.disabled = true;
+  try {
+    if (editFood) await updateDoc(doc(db, "foods", editFood.id), d);
+    else await addDoc(collection(db, "foods"), { ...d, createdAt: serverTimestamp() });
+    $("#foodModal").classList.remove("open");
+    toast("Item saved");
+    loaders[view]();
+  } catch (e) { console.error(e); toast("Could not save item"); }
+  btn.classList.remove("loading");
+  btn.disabled = false;
+}
+
+let editUser = null;
+function openUser(u) {
+  editUser = u;
+  const me = u.id === session.user.uid;
+  $("#uEmail").value = u.email || "";
+  $("#uName").value = u.name || "";
+  $("#uPhone").value = u.phone || "";
+  $("#uPlace").value = u.place || "";
+  $("#uAddress").value = u.address || "";
+  $("#uRole").value = u.role || "user";
+  $("#uBlocked").checked = !!u.blocked;
+  $("#uRole").disabled = me;
+  $("#uBlocked").disabled = me;
+  $("#userModal").classList.add("open");
+}
+
+async function saveUser() {
+  const d = {
+    name: $("#uName").value.trim(), phone: $("#uPhone").value.trim(), place: $("#uPlace").value.trim(),
+    address: $("#uAddress").value.trim(), role: $("#uRole").value, blocked: $("#uBlocked").checked
+  };
+  if (d.role !== editUser.role && !await sensitive("Changing a user's role changes what they can access.")) return;
+  const btn = $("#uSave");
+  btn.classList.add("loading");
+  btn.disabled = true;
+  try {
+    await updateDoc(doc(db, "users", editUser.id), d);
+    $("#userModal").classList.remove("open");
+    toast("User saved");
+    loaders[view]();
+  } catch (e) { console.error(e); toast("Could not save user"); }
+  btn.classList.remove("loading");
+  btn.disabled = false;
+}
+
+async function blockUser(id) {
+  const u = users.get(id);
+  if (!u) return;
+  try {
+    await updateDoc(doc(db, "users", id), { blocked: !u.blocked });
+    toast(u.blocked ? "User unblocked" : "User blocked");
+    loaders[view]();
+  } catch (e) { console.error(e); toast("Could not update user"); }
+}
+
+async function delUser(id) {
+  const u = users.get(id);
+  if (!u || !confirm(`Delete profile of ${u.name || u.email}?`)) return;
+  if (!await sensitive("This removes the user profile. Their login still exists, use Block to stop access.")) return;
+  try {
+    await deleteDoc(doc(db, "users", id));
+    toast("User profile deleted");
+    loaders[view]();
+  } catch (e) { console.error(e); toast("Could not delete user"); }
+}
+
+function renderModalOrders() {
+  $("#omBody").innerHTML = modalOrders.length ? modalOrders.map(orderCard).join("") : '<div class="empty"><b>📦</b>No orders</div>';
+}
+
+async function showUserOrders(id) {
+  const u = users.get(id);
+  $("#omTitle").textContent = `Orders · ${u?.name || u?.email || ""}`;
+  $("#omBody").innerHTML = '<div class="empty">Loading…</div>';
+  $("#ordersModal").classList.add("open");
+  try {
+    const snap = await getDocs(query(collection(db, "orders"), where("userId", "==", id), limit(50)));
+    modalOrders = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 9e9) - (a.createdAt?.seconds || 9e9));
+  } catch (e) { console.error(e); modalOrders = []; toast("Could not load orders"); }
+  renderModalOrders();
+}
+
+document.addEventListener("click", async e => {
+  const t = e.target;
+  let b;
+  if ((b = t.closest("[data-view]"))) return setView(b.dataset.view);
+  if ((b = t.closest("[data-go]"))) {
+    if (b.dataset.htab) setHtab(b.dataset.htab);
+    return setView(b.dataset.go);
+  }
+  if ((b = t.closest("[data-close]"))) return $("#" + b.dataset.close).classList.remove("open");
+  if ((b = t.closest("[data-htab]")) && b.closest("#hTabs")) { setHtab(b.dataset.htab); return loaders.hotels(); }
+  if ((b = t.closest("[data-utab]"))) {
+    utab = b.dataset.utab;
+    document.querySelectorAll("[data-utab]").forEach(x => x.classList.toggle("on", x === b));
+    return loaders.users();
+  }
+  if ((b = t.closest("[data-happ]"))) return toggleApprove(b.dataset.happ);
+  if ((b = t.closest("[data-hedit]"))) return openHotel(hotels.get(b.dataset.hedit));
+  if ((b = t.closest("[data-hdel]"))) return delHotel(b.dataset.hdel);
+  if ((b = t.closest("[data-fedit]"))) return openFood(lists.foods.items().find(f => f.id === b.dataset.fedit));
+  if ((b = t.closest("[data-fdel]"))) {
+    if (!confirm("Delete this item?")) return;
+    try { await deleteDoc(doc(db, "foods", b.dataset.fdel)); toast("Item deleted"); loaders.foods(); }
+    catch (err) { console.error(err); toast("Could not delete item"); }
+    return;
+  }
+  if ((b = t.closest("[data-odel]"))) return delOrder(b.dataset.odel);
+  if ((b = t.closest("[data-uedit]"))) return openUser(users.get(b.dataset.uedit));
+  if ((b = t.closest("[data-ublock]"))) return blockUser(b.dataset.ublock);
+  if ((b = t.closest("[data-udel]"))) return delUser(b.dataset.udel);
+  if ((b = t.closest("[data-uorders]"))) return showUserOrders(b.dataset.uorders);
+  if (t.classList.contains("modal-overlay") && t.id !== "pwModal") {
+  if (["hotelModal", "foodModal", "userModal"].includes(t.id) && !confirm("Discard changes?")) return;
+  t.classList.remove("open");
+}
+});
+
+document.addEventListener("change", async e => {
+  const t = e.target;
+  if (t.dataset.status) return patchOrder(t.dataset.status, t.value);
+  if (t.dataset.stock) {
+    try {
+      await updateDoc(doc(db, "foods", t.dataset.stock), { inStock: t.checked });
+      const f = lists.foods.items().find(x => x.id === t.dataset.stock);
+      if (f) f.inStock = t.checked;
+      lists.foods.redraw();
+    } catch (err) { console.error(err); t.checked = !t.checked; toast("Could not update"); }
+  }
+});
+
+["#oStatus", "#oHotel"].forEach(s => $(s).addEventListener("change", () => loaders.orders()));
+["#fHotelF", "#fCatF", "#fStockF"].forEach(s => $(s).addEventListener("change", () => loaders.foods()));
+$("#oRefresh").addEventListener("click", () => loaders.orders());
+$("#oStatus").innerHTML += STATUSES.map(s => `<option value="${s}">${LABEL[s]}</option>`).join("");
+$("#fCatF").innerHTML += CATS.map(c => `<option>${c}</option>`).join("");
+$("#fCat").innerHTML = CATS.map(c => `<option>${c}</option>`).join("");
+document.querySelectorAll("[data-veg]").forEach(b => b.addEventListener("click", () => setVeg(b.dataset.veg === "1")));
+$("#addBtn").addEventListener("click", () => (view === "hotels" ? openHotel() : openFood()));
+$("#hSave").addEventListener("click", saveHotel);
+$("#fSave").addEventListener("click", saveFood);
+$("#uSave").addEventListener("click", saveUser);
+
+let idle;
+let lastBump = 0;
+const bump = () => {
+  clearTimeout(idle);
+  idle = setTimeout(async () => { await logout(); note("Signed out after 20 minutes of inactivity."); }, 20 * 60 * 1000);
+};
+["click", "keydown", "touchstart", "mousemove"].forEach(ev => addEventListener(ev, () => {
+  if (!$("#dash").hidden && Date.now() - lastBump > 5000) { lastBump = Date.now(); bump(); }
+}, { passive: true }));
+
+$("#logoutBtn").addEventListener("click", logout);
+
+onSession(async s => {
+  if (s.user) {
+    $("#login").hidden = true;
+    $("#dash").hidden = false;
+    $("#adminEmail").textContent = s.user.email;
+    bump();
+    await loadHotels();
+    setView("dashboard");
+  } else {
+    clearTimeout(idle);
+    lastAuth = 0;
+    hotels.clear();
+    users.clear();
+    document.querySelectorAll(".modal-overlay").forEach(m => m.classList.remove("open"));
+    $("#dash").hidden = true;
+    $("#login").hidden = false;
+  }
+});
+
+["#oStatus", "#oHotel"].forEach(s => $(s).addEventListener("change", () => loaders.orders()));
+
+
+const searchTimers = {};
+
+[
+  ["#oSearch", "orders"],
+  ["#hSearch", "hotels"],
+  ["#fSearch", "foods"],
+  ["#uSearch", "users"]
+].forEach(([selector, name]) => {
+  $(selector).addEventListener("input", () => {
+    clearTimeout(searchTimers[name]);
+    searchTimers[name] = setTimeout(() => lists[name].search(), 250);
+  });
+});

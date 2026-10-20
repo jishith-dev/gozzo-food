@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gozzo Partner — Grow your hotel online</title>
+<meta name="description" content="Register your hotel or restaurant on Gozzo, manage your menu and receive orders from nearby customers.">
+<link rel="icon" type="image/x-icon" href="assets/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="landing">
+  <header class="land-top">
+    <a href="#" class="logo">Go<em>zzo</em> <small>Partner</small></a>
+    <button class="btn btn-ghost sm" data-go="login">Log in</button>
+  </header>
+
+  <section class="land">
+    <div class="land-text">
+      <span class="eyebrow"><i class="pulse"></i> For hotels &amp; restaurants</span>
+      <h1>Put your kitchen on <span>Gozzo</span>.</h1>
+      <p>Register your business, add your menu in minutes and start receiving orders from customers around you.</p>
+      <div class="perks">
+        <div><b><img src="assets/icons/menu.svg" alt="Menu" /></b><span><strong>Easy menu</strong>Add, edit and hide items anytime</span></div>
+        <div><b><img src="assets/icons/bell.svg" alt="Bell" /></b><span><strong>Live orders</strong>New orders appear instantly</span></div>
+        <div><b><img src="assets/icons/location.svg" alt="" /></b><span><strong>Local reach</strong>Customers near you find you first</span></div>
+      </div>
+    </div>
+
+    <div class="card auth" id="authCard">
+      <div class="tabs">
+        <button type="button" data-tab="login" class="on">Log in</button>
+        <button type="button" data-tab="register">Register</button>
+      </div>
+      <form id="authForm" novalidate>
+        <div class="field" data-reg hidden><label for="aOwner">Your name</label><input id="aOwner" type="text" autocomplete="name"></div>
+        <div class="field" data-reg hidden><label for="aHotel">Hotel / restaurant name</label><input id="aHotel" type="text"></div>
+        <div class="two" data-reg hidden>
+          <div class="field"><label for="aCuisine">Cuisine</label><input id="aCuisine" type="text" placeholder="Biryani, Chinese"></div>
+          <div class="field"><label for="aArea">Area</label><input id="aArea" type="text" placeholder="Chakkarakkal"></div>
+        </div>
+        <div class="field" data-reg hidden><label for="aPhone">Business phone</label><input id="aPhone" type="tel" autocomplete="tel" placeholder="+91 98765 43210"></div>
+        <div class="field"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email"></div>
+        <div class="field"><label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password"></div>
+        <p class="msg" id="authMsg"></p>
+        <button class="btn btn-green block" id="authSubmit" type="submit">Log in</button>
+        <button class="link" id="authForgot" type="button">Forgot password?</button>
+      </form>
+    </div>
+  </section>
+
+  <footer class="land-foot">© <span id="year"></span> Gozzo. Partner portal.</footer>
+</div>
+
+<div id="dash" class="dash" hidden>
+  <aside class="side">
+    <a href="#" class="logo">Go<em>zzo</em> <small>Partner</small></a>
+    <nav>
+      <button data-view="orders" class="on"><span><img src="assets/icons/orders.svg" alt="orders" /></span><b>Orders</b><i class="badge" id="newBadge" hidden>0</i></button>
+      <button data-view="menu"><span><img src="assets/icons/menu.svg" alt="menu" /></span><b>Menu</b></button>
+      <button data-view="profile"><span>🏨</span><b>Profile</b></button>
+    </nav>
+    <button class="out" id="logoutBtn"><span>↩</span><b>Log out</b></button>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <div><h1 id="viewTitle">Orders</h1><small id="hotelName"></small></div>
+      <label class="open-sw"><span id="openLabel">Open</span><span class="sw"><input type="checkbox" id="openSw"><i></i></span></label>
+    </header>
+
+    <div class="banner" id="banner" hidden><img src="assets/icons/time.svg" alt="Time" />Your hotel is under review. You can add your menu now. It goes live for customers once approved.</div>
+
+    <section id="vOrders">
+      <div class="seg">
+        <button data-otab="active" class="on">Active</button>
+        <button data-otab="history">History</button>
+        <button class="refresh" id="histRefresh" hidden>↻ Refresh</button>
+      </div>
+      <div class="orders" id="orderList"></div>
+    </section>
+
+<section id="vMenu" hidden>
+  <div class="bar">
+    <p id="menuCount"></p>
+    <button class="btn btn-green sm" id="addFood">+ Add item</button>
+  </div>
+
+  <div class="menu-search">
+    <input id="foodSearch" type="search" placeholder="Search your menu..." autocomplete="off">
+    <button id="foodSearchClear" type="button" hidden aria-label="Clear search">✕</button>
+  </div>
+
+  <div class="grid" id="foodGrid"></div>
+  <div class="pager" id="foodPager"></div>
+</section>
+
+    <section id="vProfile" hidden>
+      <div class="card prof">
+        <div class="field"><label>Cover photo</label>
+          <div class="pick">
+            <div class="prev" id="pPrev"></div>
+            <div class="pick-ctl">
+              <label class="btn btn-ghost sm up">Upload photo<input type="file" id="pFile" accept="image/*" hidden></label>
+              <input type="text" id="pUrl" placeholder="or paste image URL">
+              <button type="button" class="link" id="pClear">Remove</button>
+            </div>
+          </div>
+        </div>
+        <div class="field"><label for="pName">Hotel name</label><input id="pName" type="text"></div>
+        <div class="two">
+          <div class="field"><label for="pCuisine">Cuisine</label><input id="pCuisine" type="text"></div>
+          <div class="field"><label for="pArea">Area</label><input id="pArea" type="text"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label for="pPhone">Business phone</label><input id="pPhone" type="tel"></div>
+          <div class="field"><label for="pTime">Delivery time</label><input id="pTime" type="text" placeholder="30–40 min"></div>
+        </div>
+        <div class="field"><label for="pEmoji">Emoji (shown when no photo)</label><input id="pEmoji" type="text" maxlength="4"></div>
+        <button class="btn btn-green" id="saveProfile">Save changes</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="modal-overlay" id="foodModal">
+  <div class="modal">
+    <div class="modal-top"><h2 id="foodTitle">Add item</h2><button class="x" id="foodClose" aria-label="Close">✕</button></div>
+    <div class="modal-pad">
+      <div class="field"><label>Photo</label>
+        <div class="pick">
+          <div class="prev" id="fPrev"></div>
+          <div class="pick-ctl">
+            <label class="btn btn-ghost sm up">Upload photo<input type="file" id="fFile" accept="image/*" hidden></label>
+            <input type="text" id="fUrl" placeholder="or paste image URL">
+            <button type="button" class="link" id="fClear">Remove</button>
+          </div>
+        </div>
+      </div>
+      <div class="field"><label for="fName">Item name</label><input id="fName" type="text"></div>
+      <div class="field"><label for="fDesc">Description</label><textarea id="fDesc" maxlength="120"></textarea></div>
+      <div class="two">
+        <div class="field"><label for="fPrice">Price (₹)</label><input id="fPrice" type="number" min="1" inputmode="numeric"></div>
+        <div class="field"><label for="fOrig">Original price (optional)</label><input id="fOrig" type="number" min="1" inputmode="numeric"></div>
+      </div>
+      <div class="two">
+        <div class="field"><label for="fCat">Category</label><select id="fCat"></select></div>
+        <div class="field"><label for="fEmoji">Emoji (optional)</label><input id="fEmoji" type="text" maxlength="4" placeholder="🍛"></div>
+      </div>
+      <div class="two">
+        <div class="field"><label>Type</label>
+          <div class="seg2"><button type="button" data-veg="1" class="on">🟢 Veg</button><button type="button" data-veg="0">🔴 Non-veg</button></div>
+        </div>
+        <div class="field"><label>Availability</label>
+          <label class="open-sw in"><span>In stock</span><span class="sw"><input type="checkbox" id="fStock" checked><i></i></span></label>
+        </div>
+      </div>
+      <button class="btn btn-green block" id="foodSave">Save item</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
