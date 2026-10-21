@@ -212,3 +212,9 @@ select:focus{border-color:var(--g);background:var(--white)}
 .order.ready{border-top-color:var(--gold)}
 .order.out_for_delivery{border-top-color:#2a5fc4}
 .side nav button b,.side .out b{font-weight:500}
+
+.assign{display:flex;flex-direction:column;gap:6px;background:var(--g-pale);border-radius:12px;padding:10px 12px}
+.assign label{font-size:12px;font-weight:600;color:var(--g)}
+.assign select{width:100%}
+.pill.ready{background:#fff4e0;color:#b06f00}
+.pill.out_for_delivery{background:#e6f0ff;color:#2a5fc4}

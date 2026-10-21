@@ -2,7 +2,7 @@ import { auth, db } from "./firebase.js";
 import { reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 import {
   collection, doc, addDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit,
-  startAfter, writeBatch, serverTimestamp, Timestamp
+  startAfter, writeBatch, serverTimestamp, Timestamp, onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, logout, note } from "./auth.js";
 
@@ -11,14 +11,15 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const inr = n => "₹" + Number(n || 0).toLocaleString("en-IN");
 
 const CATS = ["Biryani", "Meals", "North Indian", "South Indian", "Chinese", "Pizza", "Burger", "Sandwich", "Rolls & Wraps", "Chicken", "Seafood", "Snacks", "Bakery", "Desserts", "Ice Cream", "Juices", "Drinks"];
-const STATUSES = ["placed", "accepted", "preparing", "out_for_delivery", "delivered", "cancelled"];
-const LABEL = { placed: "New", accepted: "Accepted", preparing: "Preparing", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
-const ACTIVE = STATUSES.slice(0, 4);
-const ROLE = { user: "Customer", hotel: "Hotel", admin: "Admin" };
-const TITLES = { dashboard: "Dashboard", orders: "Orders", hotels: "Hotels", foods: "Foods", users: "Users" };
+const STATUSES = ["placed", "accepted", "preparing", "ready", "out_for_delivery", "delivered", "cancelled"];
+const LABEL = { placed: "New", accepted: "Accepted", preparing: "Preparing", ready: "Ready", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
+const ACTIVE = STATUSES.slice(0, 5);
+const ROLE = { user: "Customer", hotel: "Hotel", rider: "Rider", admin: "Admin" };
+const TITLES = { dashboard: "Dashboard", orders: "Orders", riders: "Riders", hotels: "Hotels", foods: "Foods", users: "Users" };
 
 const hotels = new Map();
 const users = new Map();
+const riders = new Map();
 let view = "dashboard";
 let htab = "all";
 let utab = "";
@@ -232,9 +233,23 @@ function makeList({ col, size, grid, pagerEl, render, empty, order, sort, search
 }
 
 
+/* ---------- Cards ---------- */
+
+function riderBlock(o) {
+  if (o.status === "ready") {
+    const list = [...riders.values()].filter(r => r.approved)
+      .sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0) || byName(a, b));
+    if (!list.length) return '<p class="flag">No approved riders. Approve one in the Riders tab.</p>';
+    const opts = list.map(r => `<option value="${esc(r.id)}" ${r.id === o.riderId ? "selected" : ""}>${r.online ? "● " : "○ "}${esc(r.name)} · ${esc(r.vehicle || "")}</option>`).join("");
+    return `<div class="assign"><label>${o.riderId ? "Assigned to " + esc(o.riderName || "rider") + " · reassign" : "Assign rider"}</label><select data-assign="${esc(o.id)}"><option value="">Choose rider…</option>${opts}</select></div>`;
+  }
+  if (o.riderId) return `<p class="o-note">Rider: ${esc(o.riderName || o.riderId)}</p>`;
+  return "";
+}
+
 function orderCard(o) {
   const loc = o.location || {};
-  const flag = loc.status === "out" ? `<p class="flag"><img src=\"assets/icons/warning.svg\" alt=\"Warning\">Outside delivery area · ${esc(loc.distanceKm)} km</p>` : loc.status === "denied" ? '<p class="flag soft">Location not shared</p>' : "";
+  const flag = loc.status === "out" ? `<p class="flag"><img class="ico" src="../assets/icons/warning.svg" alt="Warning">Outside delivery area · ${esc(loc.distanceKm)} km</p>` : loc.status === "denied" ? '<p class="flag soft">Location not shared</p>' : "";
   const map = loc.lat != null ? `<a href="https://maps.google.com/?q=${loc.lat},${loc.lng}" target="_blank" rel="noopener">Open map</a>` : "";
   return `
 <article class="order ${esc(o.status)}">
@@ -247,6 +262,7 @@ function orderCard(o) {
   ${o.note ? `<p class="o-note">📝 ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
+  ${riderBlock(o)}
   <div class="o-acts"><button class="btn btn-ghost sm" data-odel="${esc(o.id)}">Delete order</button></div>
 </article>`;
 }
@@ -303,6 +319,8 @@ function userRow(u) {
 }
 
 
+/* ---------- Lists ---------- */
+
 const lists = {
   orders: makeList({
     col: "orders",
@@ -315,7 +333,7 @@ const lists = {
     searchEl: $("#oSearch"),
     searchFields: o => [
       o.id, o.name, o.phone, o.hotelName, o.hotelId,
-      o.address, o.place, o.status, o.note,
+      o.address, o.place, o.status, o.note, o.riderName,
       ...(o.items || []).map(i => i.name)
     ]
   }),
@@ -428,15 +446,80 @@ async function loadDash() {
   } catch (e) { console.error(e); toast("Could not load dashboard"); }
 }
 
+
+/* ---------- Riders ---------- */
+
+async function loadRiders() {
+  try {
+    const snap = await getDocs(query(collection(db, "riders"), limit(200)));
+    riders.clear();
+    snap.docs.forEach(d => riders.set(d.id, { id: d.id, ...d.data() }));
+  } catch (e) { console.error(e); }
+}
+
+function renderRiders() {
+  const list = [...riders.values()].sort((a, b) => (a.approved ? 1 : 0) - (b.approved ? 1 : 0) || byName(a, b));
+  $("#riderGrid").innerHTML = list.length ? list.map(r => `
+<div class="u">
+  <div class="av">${esc((r.name || "?")[0].toUpperCase())}</div>
+  <div class="u-info"><b>${esc(r.name)}</b><small>${esc(r.email || "")}</small><small>${esc(r.phone || "")} · ${esc(r.vehicle || "")}</small></div>
+  <span class="pill ${r.approved ? "" : "warn"}">${r.approved ? "Approved" : "Pending"}</span>
+  <span class="pill ${r.online ? "" : "off"}">${r.online ? "Online" : "Offline"}</span>
+  <div class="acts"><button class="mini ${r.approved ? "" : "ok"}" data-rapp="${esc(r.id)}">${r.approved ? "Unapprove" : "Approve"}</button></div>
+</div>`).join("") : '<div class="empty">No riders yet.</div>';
+}
+
+async function toggleRider(id) {
+  const r = riders.get(id);
+  if (!r) return;
+  const v = !r.approved;
+  try {
+    await updateDoc(doc(db, "riders", id), { approved: v });
+    r.approved = v;
+    renderRiders();
+    toast(v ? "Rider approved" : "Rider unapproved");
+  } catch (e) { console.error(e); toast("Could not update rider"); }
+}
+
+// realtime: badge + toast when an order is ready and has no rider yet
+let readyUnsub = null;
+function watchReady() {
+  if (readyUnsub) return;
+  let first = true;
+  readyUnsub = onSnapshot(query(collection(db, "orders"), where("status", "==", "ready")), snap => {
+    const need = snap.docs.filter(d => !d.data().riderId).length;
+    const b = $("#readyBadge");
+    b.hidden = !need;
+    b.textContent = need;
+    if (!first && snap.docChanges().some(c => c.type === "added" && !c.doc.data().riderId)) toast("Order ready. Assign a rider");
+    first = false;
+  }, e => { console.error(e); readyUnsub = null; });
+}
+
+async function assignRider(orderId, riderId) {
+  const r = riders.get(riderId);
+  if (!r) return;
+  try {
+    await updateDoc(doc(db, "orders", orderId), { riderId: r.id, riderName: r.name, riderPhone: r.phone || "", assignedAt: serverTimestamp() });
+    [lists.orders.items(), modalOrders].forEach(l => { const o = l.find(x => x.id === orderId); if (o) { o.riderId = r.id; o.riderName = r.name; } });
+    lists.orders.redraw();
+    if ($("#ordersModal").classList.contains("open")) renderModalOrders();
+    toast("Assigned to " + r.name);
+  } catch (e) { console.error(e); toast("Could not assign rider"); loaders[view](); }
+}
+
+
 const loaders = {
   dashboard: loadDash,
-  orders: () => lists.orders.reset(filters.orders()),
+  orders: async () => { await loadRiders(); return lists.orders.reset(filters.orders()); },
+  riders: async () => { await loadRiders(); renderRiders(); },
   hotels: () => lists.hotels.reset(filters.hotels()),
   foods: () => lists.foods.reset(filters.foods()),
   users: () => lists.users.reset(filters.users())
 };
 
 function setView(v) {
+  watchReady();
   view = v;
   Object.keys(TITLES).forEach(k => ($("#v" + k[0].toUpperCase() + k.slice(1)).hidden = k !== v));
   document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === v));
@@ -557,9 +640,9 @@ async function saveHotel() {
   try {
     if (editHotel) {
       await updateDoc(doc(db, "hotels", editHotel.id), d);
-      
+
       if (d.name !== editHotel.name) await renameFoods(editHotel.id, d.name);
-      if (!!editHotel.approved !== d.approved) await syncApproved(editHotel.id, d.approved);  
+      if (!!editHotel.approved !== d.approved) await syncApproved(editHotel.id, d.approved);
     } else await addDoc(collection(db, "hotels"), { ...d, createdAt: serverTimestamp() });
     $("#hotelModal").classList.remove("open");
     toast("Hotel saved");
@@ -599,7 +682,7 @@ async function saveFood() {
   if (!(price > 0)) return toast("Enter a valid price");
   if (!hotels.has(hid)) return toast("Select a hotel");
   const d = {
-   hotelId: hid, hotelName: hotels.get(hid).name, hotelApproved: hotels.get(hid).approved === true, name, description: $("#fDesc").value.trim(), price,
+    hotelId: hid, hotelName: hotels.get(hid).name, hotelApproved: hotels.get(hid).approved === true, name, description: $("#fDesc").value.trim(), price,
     originalPrice: orig > price ? orig : null, category: $("#fCat").value, veg,
     imageUrl: foodPic.get(), inStock: $("#fStock").checked
   };
@@ -704,6 +787,7 @@ document.addEventListener("click", async e => {
     document.querySelectorAll("[data-utab]").forEach(x => x.classList.toggle("on", x === b));
     return loaders.users();
   }
+  if ((b = t.closest("[data-rapp]"))) return toggleRider(b.dataset.rapp);
   if ((b = t.closest("[data-happ]"))) return toggleApprove(b.dataset.happ);
   if ((b = t.closest("[data-hedit]"))) return openHotel(hotels.get(b.dataset.hedit));
   if ((b = t.closest("[data-hdel]"))) return delHotel(b.dataset.hdel);
@@ -720,14 +804,15 @@ document.addEventListener("click", async e => {
   if ((b = t.closest("[data-udel]"))) return delUser(b.dataset.udel);
   if ((b = t.closest("[data-uorders]"))) return showUserOrders(b.dataset.uorders);
   if (t.classList.contains("modal-overlay") && t.id !== "pwModal") {
-  if (["hotelModal", "foodModal", "userModal"].includes(t.id) && !confirm("Discard changes?")) return;
-  t.classList.remove("open");
-}
+    if (["hotelModal", "foodModal", "userModal"].includes(t.id) && !confirm("Discard changes?")) return;
+    t.classList.remove("open");
+  }
 });
 
 document.addEventListener("change", async e => {
   const t = e.target;
   if (t.dataset.status) return patchOrder(t.dataset.status, t.value);
+  if (t.dataset.assign) { if (t.value) assignRider(t.dataset.assign, t.value); return; }
   if (t.dataset.stock) {
     try {
       await updateDoc(doc(db, "foods", t.dataset.stock), { inStock: t.checked });
@@ -773,15 +858,16 @@ onSession(async s => {
   } else {
     clearTimeout(idle);
     lastAuth = 0;
+    readyUnsub?.();
+    readyUnsub = null;
     hotels.clear();
     users.clear();
+    riders.clear();
     document.querySelectorAll(".modal-overlay").forEach(m => m.classList.remove("open"));
     $("#dash").hidden = true;
     $("#login").hidden = false;
   }
 });
-
-["#oStatus", "#oHotel"].forEach(s => $(s).addEventListener("change", () => loaders.orders()));
 
 
 const searchTimers = {};

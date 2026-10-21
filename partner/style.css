@@ -43,6 +43,11 @@ form{display:flex;flex-direction:column;gap:14px}
 .msg.err{background:#fdeaea;color:#b42323}
 .msg.ok{background:var(--g-pale);color:var(--g)}
 
+/* Terms checkbox (add class "terms" to that .field) */
+.field.terms>label{display:flex;align-items:flex-start;gap:10px;font-size:12.5px;font-weight:400;line-height:1.5;cursor:pointer}
+.field.terms input[type="checkbox"]{width:18px;height:18px;padding:0;margin-top:2px;flex-shrink:0;accent-color:var(--g)}
+.field.terms a{color:var(--g);font-weight:600;text-decoration:underline}
+
 .land-top{display:flex;align-items:center;justify-content:space-between;padding:20px 48px}
 .land{display:grid;grid-template-columns:1.15fr .85fr;gap:60px;align-items:center;padding:30px 48px 70px;min-height:calc(100vh - 140px);background:radial-gradient(ellipse 45% 50% at 80% 40%,rgba(45,181,106,.13),transparent 70%),radial-gradient(ellipse 35% 40% at 5% 90%,rgba(240,160,32,.1),transparent 60%)}
 .eyebrow{display:inline-flex;align-items:center;gap:8px;background:var(--white);color:var(--g);font-size:12px;font-weight:600;padding:6px 14px 6px 10px;border-radius:99px;border:1px solid rgba(29,140,82,.18);box-shadow:var(--sh-sm);margin-bottom:22px}
@@ -108,6 +113,19 @@ form{display:flex;flex-direction:column;gap:14px}
 .o-foot strong{font-size:17px;font-weight:700}
 .o-acts{display:flex;gap:10px;margin-top:4px}
 .o-acts .btn{flex:1}
+
+/* Reject button */
+.btn-ghost[data-to="cancelled"]{color:var(--red);border-color:rgba(224,53,53,.35)}
+.btn-ghost[data-to="cancelled"]:hover{background:#fdeaea;border-color:var(--red);color:var(--red)}
+
+/* Timer button: orange fill moves left to right as time passes */
+.btn.timed{position:relative;overflow:hidden;isolation:isolate}
+.btn.timed .fill{position:absolute;top:0;bottom:0;left:0;width:0;background:var(--gold);z-index:-1;transition:width 1s linear}
+.btn.timed .lbl{white-space:nowrap}
+.btn.timed .left{font-style:normal;font-size:12px;font-weight:700;background:rgba(0,0,0,.18);padding:2px 8px;border-radius:99px;font-variant-numeric:tabular-nums}
+.btn.timed.late{animation:late 1.2s ease-in-out infinite}
+.btn.timed.late .fill{width:100%!important;background:var(--red)}
+@keyframes late{50%{box-shadow:0 0 0 5px rgba(224,53,53,.22)}}
 
 .bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
 .bar p{font-size:13px;color:var(--muted)}
@@ -191,35 +209,10 @@ form{display:flex;flex-direction:column;gap:14px}
   .top h1{font-size:22px}
 }
 
-.menu-search {
-  position: relative;
-  margin-bottom: 20px;
-}
-
-.menu-search input {
-  width: 100%;
-  padding: 13px 44px 13px 16px;
-  border: 1.5px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--white);
-  font: inherit;
-  font-size: 14px;
-  outline: none;
-  transition: border-color .2s;
-}
-
-.menu-search input:focus {
-  border-color: var(--g);
-}
-
-.menu-search button {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--muted);
-  font-size: 16px;
-}
+.menu-search{position:relative;margin-bottom:20px}
+.menu-search input{width:100%;padding:13px 44px 13px 16px;border:1.5px solid var(--line);border-radius:var(--r-sm);background:var(--white);font:inherit;font-size:14px;outline:none;transition:border-color .2s}
+.menu-search input:focus{border-color:var(--g)}
+.menu-search button{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:16px}
 
 .ico{width:1.6em;height:1.6em;display:inline-block;vertical-align:-.4em;flex-shrink:0;object-fit:contain}
 .chip .ico{width:26px;height:26px}
@@ -229,26 +222,3 @@ form{display:flex;flex-direction:column;gap:14px}
 
 .pill.ready{background:#fff4e0;color:#b06f00}
 .pill.out_for_delivery{background:#e6f0ff;color:#2a5fc4}
-
-.field.terms > label{
-  display:flex;
-  align-items:flex-start;
-  gap:10px;
-  font-size:12.5px;
-  font-weight:400;
-  line-height:1.5;
-  cursor:pointer;
-}
-.field.terms input[type="checkbox"]{
-  width:18px;
-  height:18px;
-  padding:0;
-  margin-top:2px;
-  flex-shrink:0;
-  accent-color:var(--g);
-}
-.field.terms a{
-  color:var(--g);
-  font-weight:600;
-  text-decoration:underline;
-}

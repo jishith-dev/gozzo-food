@@ -35,7 +35,8 @@
     <a href="#" class="logo">Go<em>zzo</em> <small>Admin</small></a>
     <nav>
       <button data-view="dashboard" class="on"><span><img class="ico" src="../assets/icons/stats.svg" alt="Dashboard" /></span><b>Dashboard</b></button>
-      <button data-view="orders"><span><img class="ico" src="../assets/icons/orders.svg" alt="orders" /></span><b>Orders</b></button>
+      <button data-view="orders"><span><img class="ico" src="../assets/icons/orders.svg" alt="orders" /></span><b>Orders</b><i class="badge" id="readyBadge" hidden>0</i></button>
+      <button data-view="riders"><span>🛵</span><b>Riders</b></button>
       <button data-view="hotels"><span>🏨</span><b>Hotels</b><i class="badge" id="pendBadge" hidden>0</i></button>
       <button data-view="foods"><span><img class="ico" src="../assets/icons/meals.svg" alt="Food" /></span><b>Foods</b></button>
       <button data-view="users"><span><img class="ico" src="../assets/icons/users.svg" alt="Users" /></span><b>Users</b></button>
@@ -85,6 +86,10 @@
       <div class="grid" id="hotelGrid"></div>
       <div class="pager" id="hotelPager"></div>
     </section>
+    
+        <section id="vRiders" hidden>
+      <div class="ulist" id="riderGrid"></div>
+    </section>
 
     <section id="vFoods" hidden>
       <div class="filters">
@@ -106,6 +111,7 @@
         <button data-utab="" class="on">All</button>
         <button data-utab="user">Customers</button>
         <button data-utab="hotel">Hotels</button>
+                <button data-utab="rider">Riders</button>
         <button data-utab="admin">Admins</button>
       </div>
       
@@ -194,7 +200,7 @@
       <div class="field"><label for="uPlace">Place</label><input id="uPlace" type="text"></div>
       <div class="field"><label for="uAddress">Address</label><textarea id="uAddress"></textarea></div>
       <div class="two">
-        <div class="field"><label for="uRole">Role</label><select id="uRole"><option value="user">Customer</option><option value="hotel">Hotel</option><option value="admin">Admin</option></select></div>
+        <div class="field"><label for="uRole">Role</label><select id="uRole"><option value="user">Customer</option><option value="hotel">Hotel</option><option value="rider">Rider</option><option value="admin">Admin</option></select></div>
         <div class="field"><label>Blocked</label><label class="open-sw in"><span>Block orders</span><span class="sw"><input type="checkbox" id="uBlocked"><i></i></span></label></div>
       </div>
       <button class="btn btn-green block" id="uSave">Save</button>

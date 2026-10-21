@@ -14,6 +14,7 @@ const LABEL = { placed: "New", accepted: "Accepted", preparing: "Preparing", rea
 const NEXT = { placed: ["accepted", "Accept"], accepted: ["preparing", "Start preparing"], preparing: ["ready", "Mark ready"] };
 const PAGE = 10;
 
+/* ---------- New order bell ---------- */
 let actx = null;
 let ringTimer = null;
 
@@ -58,6 +59,7 @@ function stopRing() {
   ringTimer = null;
 }
 
+/* ---------- State ---------- */
 let H = null;
 let unsub = null;
 let active = [];
@@ -135,6 +137,7 @@ function fillProfile() {
 
 function renderTop() {
   $("#hotelName").textContent = H.name;
+  $('#fssaiNo').textContent = "fssai: " + H.fssai;
   $("#banner").hidden = !!H.approved;
   $("#openSw").checked = H.isOpen !== false;
   $("#openLabel").textContent = H.isOpen !== false ? "Open" : "Closed";
@@ -161,15 +164,74 @@ function showLanding() {
   $("#landing").hidden = false;
 }
 
+/* ---------- Orders ---------- */
 const when = o => o.createdAt?.toDate?.().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) || "Just now";
 const sortNew = (a, b) => (b.createdAt?.seconds || 9e9) - (a.createdAt?.seconds || 9e9);
+
+const MIN = 60000;
+
+// Returns { start, end } in ms for the current timer window, or null
+function timerWindow(o) {
+  if (o.status === "accepted") {
+    const s = o.acceptedAt?.toMillis?.();
+    return s ? { start: s, end: s + 5 * MIN } : null;
+  }
+  if (o.status === "preparing") {
+    const s = o.preparingAt?.toMillis?.();
+    return s ? { start: s, end: s + 10 * MIN * (1 + (o.prepExtensions || 0)) } : null;
+  }
+  return null;
+}
+
+// Ring while any order is new, or its accept/prepare timer has run out
+function syncRing() {
+  const now = Date.now();
+  const needs = active.some(o => {
+    if (o.status === "placed") return true;
+    const w = timerWindow(o);
+    return w && now > w.end;
+  });
+  needs ? startRing() : stopRing();
+}
+
+// Moves the orange fill across the button and updates the countdown text
+function tick() {
+  const now = Date.now();
+  document.querySelectorAll("[data-dl]").forEach(el => {
+    const end = +el.dataset.dl, start = +el.dataset.st;
+    const left = end - now;
+    const pct = Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
+    const fill = el.querySelector(".fill");
+    if (fill) fill.style.width = pct + "%";
+    const s = Math.abs(Math.round(left / 1000));
+    const txt = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    const t = el.querySelector(".left");
+    if (t) t.textContent = left >= 0 ? txt : `+${txt}`;
+    el.classList.toggle("late", left < 0);
+  });
+  syncRing();
+}
+setInterval(tick, 1000);
 
 function orderCard(o) {
   const loc = o.location || {};
   const flag = loc.status === "out" ? `<p class="flag"><img class="ico" src="../assets/icons/warning.svg" alt="Warning"> Outside delivery area · ${esc(loc.distanceKm)} km</p>` : loc.status === "denied" ? '<p class="flag soft">Location not shared</p>' : "";
   const map = loc.lat != null ? `<a href="https://maps.google.com/?q=${loc.lat},${loc.lng}" target="_blank" rel="noopener">Open map</a>` : "";
+
   const nx = NEXT[o.status];
-  const acts = nx ? `<div class="o-acts">${o.status === "ready" ? '<p class="o-note">Waiting for a delivery rider</p>' : o.status === "out_for_delivery" ? '<p class="o-note">Out with the rider</p>' : ""}${o.status === "placed" ? `<button class="btn btn-ghost sm" data-set="${o.id}" data-to="cancelled">Reject</button>` : ""}<button class="btn btn-green sm" data-set="${o.id}" data-to="${nx[0]}">${nx[1]}</button></div>` : "";
+  const w = timerWindow(o);
+  const note = o.status === "ready" ? '<p class="o-note">Waiting for a delivery rider</p>' : o.status === "out_for_delivery" ? '<p class="o-note">Out with the rider</p>' : "";
+  const extra = o.status === "placed"
+    ? `<button class="btn btn-ghost sm" data-set="${o.id}" data-to="cancelled">Reject</button>`
+    : o.status === "preparing" && !(o.prepExtensions > 0)
+      ? `<button class="btn btn-ghost sm" data-ext="${o.id}">+10 min</button>` : "";
+  const main = nx
+    ? (w
+      ? `<button class="btn btn-green sm timed" data-set="${o.id}" data-to="${nx[0]}" data-st="${w.start}" data-dl="${w.end}"><i class="fill"></i><span class="lbl">${nx[1]}</span><em class="left"></em></button>`
+      : `<button class="btn btn-green sm" data-set="${o.id}" data-to="${nx[0]}">${nx[1]}</button>`)
+    : "";
+  const acts = nx ? `<div class="o-acts">${extra}${main}</div>` : note;
+
   return `
 <article class="order ${o.status}">
   <div class="o-head"><b>#${esc(o.id.slice(0, 6).toUpperCase())}</b><span class="pill ${o.status}">${LABEL[o.status] || esc(o.status)}</span></div>
@@ -190,10 +252,11 @@ function renderOrders() {
     ? list.map(orderCard).join("")
     : `<div class="empty"><b>${otab === "active" ? '<img class="ico" src="../assets/icons/orders.svg" alt="orders">' : '<img class="ico" src="../assets/icons/box.svg" alt="Orders">'}</b>${otab === "active" ? "No active orders right now." : "No past orders yet."}</div>`;
   const n = active.filter(o => o.status === "placed").length;
-  n ? startRing() : stopRing();
+  syncRing();
   const b = $("#newBadge");
   b.hidden = !n;
   b.textContent = n;
+  tick();
 }
 
 function listenActive() {
@@ -201,7 +264,7 @@ function listenActive() {
   let first = true;
   const q = query(collection(db, "orders"), where("hotelId", "==", H.id), where("status", "in", ACTIVE));
   unsub = onSnapshot(q, snap => {
-    active = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    active = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
     if (!first && snap.docChanges().some(c => c.type === "added")) toast("New order received");
     first = false;
     renderOrders();
@@ -217,14 +280,29 @@ async function loadHistory() {
   renderOrders();
 }
 
+const STAMP = { accepted: "acceptedAt", preparing: "preparingAt", ready: "readyAt" };
+
 async function setStatus(id, status) {
   if (status === "cancelled" && !confirm("Reject this order?")) return;
+  const data = { status };
+  if (STAMP[status]) data[STAMP[status]] = serverTimestamp();
+  if (status === "preparing") data.prepExtensions = 0;
   try {
-    await updateDoc(doc(db, "orders", id), { status });
+    await updateDoc(doc(db, "orders", id), data);
     toast(status === "cancelled" ? "Order rejected" : "Order updated");
   } catch (e) { console.error(e); toast("Could not update order"); }
 }
 
+async function extendPrep(id) {
+  const o = active.find(x => x.id === id);
+  if (!o || (o.prepExtensions || 0) >= 1) return;
+  try {
+    await updateDoc(doc(db, "orders", id), { prepExtensions: 1 });
+    toast("Added 10 minutes");
+  } catch (e) { console.error(e); toast("Could not extend time"); }
+}
+
+/* ---------- Menu ---------- */
 const foodCard = f => `
 <article class="fcard ${f.inStock === false ? "off" : ""}">
   <div class="media">${media(f)}${f.inStock === false ? '<span class="tag">Hidden</span>' : ""}</div>
@@ -244,28 +322,28 @@ const menu = (() => {
   const grid = $("#foodGrid"), pager = $("#foodPager");
   const sk = Array(4).fill('<div class="sk"><div class="media"></div><div class="body"><i></i><i></i></div></div>').join("");
   const draw = () => {
-  const term = $("#foodSearch").value.trim().toLowerCase();
-  const filtered = term
-    ? s.items.filter(f =>
-        [f.name, f.description, f.category]
-          .some(v => String(v || "").toLowerCase().includes(term))
-      )
-    : s.items;
+    const term = $("#foodSearch").value.trim().toLowerCase();
+    const filtered = term
+      ? s.items.filter(f =>
+          [f.name, f.description, f.category]
+            .some(v => String(v || "").toLowerCase().includes(term))
+        )
+      : s.items;
 
-  grid.innerHTML = filtered.length
-    ? filtered.map(foodCard).join("")
-    : `<div class="empty"><b><img class="ico" src="../assets/icons/meals.svg" alt="Meals"></b>${term ? "No matching foods found." : "No items yet. Tap “Add item” to create your first dish."}</div>`;
+    grid.innerHTML = filtered.length
+      ? filtered.map(foodCard).join("")
+      : `<div class="empty"><b><img class="ico" src="../assets/icons/meals.svg" alt="Meals"></b>${term ? "No matching foods found." : "No items yet. Tap “Add item” to create your first dish."}</div>`;
 
-  $("#menuCount").textContent = term
-    ? `${filtered.length} matching item${filtered.length === 1 ? "" : "s"} on this page`
-    : s.items.length || s.page
-      ? `Page ${s.page + 1}`
+    $("#menuCount").textContent = term
+      ? `${filtered.length} matching item${filtered.length === 1 ? "" : "s"} on this page`
+      : s.items.length || s.page
+        ? `Page ${s.page + 1}`
+        : "";
+
+    pager.innerHTML = !term && (s.page || s.hasNext)
+      ? `<button data-d="-1" ${s.page ? "" : "disabled"}>‹</button><span>Page ${s.page + 1}</span><button data-d="1" ${s.hasNext ? "" : "disabled"}>›</button>`
       : "";
-
-  pager.innerHTML = !term && (s.page || s.hasNext)
-    ? `<button data-d="-1" ${s.page ? "" : "disabled"}>‹</button><span>Page ${s.page + 1}</span><button data-d="1" ${s.hasNext ? "" : "disabled"}>›</button>`
-    : "";
-};
+  };
   const load = async () => {
     grid.innerHTML = sk;
     try {
@@ -370,6 +448,7 @@ async function saveProfile() {
   btn.disabled = false;
 }
 
+/* ---------- Events ---------- */
 document.addEventListener("click", async e => {
   let b;
   if ((b = e.target.closest("[data-view]"))) return setView(b.dataset.view);
@@ -379,6 +458,7 @@ document.addEventListener("click", async e => {
     $("#histRefresh").hidden = otab !== "history";
     return otab === "history" ? loadHistory() : renderOrders();
   }
+  if ((b = e.target.closest("[data-ext]"))) return extendPrep(b.dataset.ext);
   if ((b = e.target.closest("[data-set]"))) return setStatus(b.dataset.set, b.dataset.to);
   if ((b = e.target.closest("[data-edit]"))) return openFood(menu.items().find(f => f.id === b.dataset.edit));
   if ((b = e.target.closest("[data-del]"))) {
