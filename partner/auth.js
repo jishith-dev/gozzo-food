@@ -96,8 +96,12 @@ form.addEventListener("submit", async e => {
   const pass = $("#aPass").value;
   note("");
   if (mode === "register") {
-    const owner = v("#aOwner"), hotel = v("#aHotel"), cuisine = v("#aCuisine"), phone = v("#aPhone"), area = v("#aArea");
+    if (!$("#aTerms").checked) {
+  return note("Please accept the Terms and Conditions to register");
+}
+    const owner = v("#aOwner"), hotel = v("#aHotel"), cuisine = v("#aCuisine"), phone = v("#aPhone"), area = v("#aArea"), fssai = v("#aFssai");
     if (!owner || !hotel || !cuisine || !area) return note("Please fill all the fields");
+    if (!/^\d{14}$/.test(fssai)) return note("Enter a valid 14-digit FSSAI number");
     if (!/^\+?[\d\s-]{10,15}$/.test(phone)) return note("Enter a valid phone number");
     submit.classList.add("loading");
     submit.disabled = true;
@@ -106,10 +110,9 @@ form.addEventListener("submit", async e => {
       await updateProfile(c.user, { displayName: owner });
       await setDoc(doc(db, "users", c.user.uid), { name: owner, email, role: "hotel", createdAt: serverTimestamp() });
       await addDoc(collection(db, "hotels"), {
-        ownerUid: c.user.uid, name: hotel, cuisine, area, phone,
-        emoji: "🍽️", imageUrl: "", deliveryTime: "30–40 min",
-        approved: false, isOpen: true, createdAt: serverTimestamp()
-      });
+  ownerUid: c.user.uid, name: hotel, cuisine, area, phone, fssai, imageUrl: "", deliveryTime: "30–40 min",
+  approved: false, isOpen: true, createdAt: serverTimestamp()
+});
       await sendEmailVerification(c.user);
       await signOut(auth);
       form.reset();

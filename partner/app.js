@@ -9,10 +9,54 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const inr = n => "₹" + Number(n).toLocaleString("en-IN");
 
 const CATS = ["Biryani", "Meals", "North Indian", "South Indian", "Chinese", "Pizza", "Burger", "Sandwich", "Rolls & Wraps", "Chicken", "Seafood", "Snacks", "Bakery", "Desserts", "Ice Cream", "Juices", "Drinks"];
-const ACTIVE = ["placed", "accepted", "preparing", "out_for_delivery"];
-const LABEL = { placed: "New", accepted: "Accepted", preparing: "Preparing", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
-const NEXT = { placed: ["accepted", "Accept"], accepted: ["preparing", "Start preparing"], preparing: ["out_for_delivery", "Out for delivery"], out_for_delivery: ["delivered", "Mark delivered"] };
+const ACTIVE = ["placed", "accepted", "preparing", "ready", "out_for_delivery"];
+const LABEL = { placed: "New", accepted: "Accepted", preparing: "Preparing", ready: "Ready", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
+const NEXT = { placed: ["accepted", "Accept"], accepted: ["preparing", "Start preparing"], preparing: ["ready", "Mark ready"] };
 const PAGE = 10;
+
+let actx = null;
+let ringTimer = null;
+
+const unlockAudio = () => {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === "suspended") actx.resume();
+};
+["click", "touchstart", "keydown"].forEach(ev =>
+  document.addEventListener(ev, unlockAudio, { passive: true })
+);
+
+function ding(t0, freq = 1568) {
+  [[1, 1], [2.76, .5], [5.4, .25], [8.93, .12]].forEach(([m, a]) => {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = "sine";
+    o.frequency.value = freq * m;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(a * 0.35, t0 + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.3 / Math.sqrt(m));
+    o.connect(g).connect(actx.destination);
+    o.start(t0);
+    o.stop(t0 + 1.4);
+  });
+}
+
+function ring() {
+  if (!actx || actx.state !== "running") return;
+  const t = actx.currentTime;
+  ding(t);
+  ding(t + 0.45);
+  ding(t + 0.9);
+}
+
+function startRing() {
+  if (ringTimer) return;
+  ring();
+  ringTimer = setInterval(ring, 5000);
+}
+
+function stopRing() {
+  clearInterval(ringTimer);
+  ringTimer = null;
+}
 
 let H = null;
 let unsub = null;
@@ -20,7 +64,7 @@ let active = [];
 let history = [];
 let otab = "active";
 
-const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo">${esc(o.emoji) || "🍽️"}</span>`;
+const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo"><img class="ico" src="../assets/icons/meals.svg" alt="Meals"></span>`;
 
 function toast(m) {
   const t = $("#toast");
@@ -86,7 +130,6 @@ function fillProfile() {
   $("#pArea").value = H.area || "";
   $("#pPhone").value = H.phone || "";
   $("#pTime").value = H.deliveryTime || "";
-  $("#pEmoji").value = H.emoji || "";
   profPic.set(H.imageUrl);
 }
 
@@ -108,6 +151,7 @@ function showDash() {
 }
 
 function showLanding() {
+  stopRing();
   unsub?.();
   unsub = null;
   active = [];
@@ -122,10 +166,10 @@ const sortNew = (a, b) => (b.createdAt?.seconds || 9e9) - (a.createdAt?.seconds 
 
 function orderCard(o) {
   const loc = o.location || {};
-  const flag = loc.status === "out" ? `<p class="flag">⚠️ Outside delivery area · ${esc(loc.distanceKm)} km</p>` : loc.status === "denied" ? '<p class="flag soft">Location not shared</p>' : "";
+  const flag = loc.status === "out" ? `<p class="flag"><img class="ico" src="../assets/icons/warning.svg" alt="Warning"> Outside delivery area · ${esc(loc.distanceKm)} km</p>` : loc.status === "denied" ? '<p class="flag soft">Location not shared</p>' : "";
   const map = loc.lat != null ? `<a href="https://maps.google.com/?q=${loc.lat},${loc.lng}" target="_blank" rel="noopener">Open map</a>` : "";
   const nx = NEXT[o.status];
-  const acts = nx ? `<div class="o-acts">${o.status === "placed" ? `<button class="btn btn-ghost sm" data-set="${o.id}" data-to="cancelled">Reject</button>` : ""}<button class="btn btn-green sm" data-set="${o.id}" data-to="${nx[0]}">${nx[1]}</button></div>` : "";
+  const acts = nx ? `<div class="o-acts">${o.status === "ready" ? '<p class="o-note">Waiting for a delivery rider</p>' : o.status === "out_for_delivery" ? '<p class="o-note">Out with the rider</p>' : ""}${o.status === "placed" ? `<button class="btn btn-ghost sm" data-set="${o.id}" data-to="cancelled">Reject</button>` : ""}<button class="btn btn-green sm" data-set="${o.id}" data-to="${nx[0]}">${nx[1]}</button></div>` : "";
   return `
 <article class="order ${o.status}">
   <div class="o-head"><b>#${esc(o.id.slice(0, 6).toUpperCase())}</b><span class="pill ${o.status}">${LABEL[o.status] || esc(o.status)}</span></div>
@@ -133,7 +177,7 @@ function orderCard(o) {
   <div class="o-cust"><strong>${esc(o.name)}</strong><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
   <p class="o-addr">${esc(o.address)}, ${esc(o.place)} ${map}</p>
   ${flag}
-  ${o.note ? `<p class="o-note">📝 ${esc(o.note)}</p>` : ""}
+  ${o.note ? `<p class="o-note"><img class="ico" src="../assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
   ${acts}
@@ -144,8 +188,9 @@ function renderOrders() {
   const list = (otab === "active" ? active : history).slice().sort(sortNew);
   $("#orderList").innerHTML = list.length
     ? list.map(orderCard).join("")
-    : `<div class="empty"><b>${otab === "active" ? '<img class="ico" src="../assets/icons/orders.svg" alt="orders">' : "📦"}</b>${otab === "active" ? "No active orders right now." : "No past orders yet."}</div>`;
+    : `<div class="empty"><b>${otab === "active" ? '<img class="ico" src="../assets/icons/orders.svg" alt="orders">' : '<img class="ico" src="../assets/icons/box.svg" alt="Orders">'}</b>${otab === "active" ? "No active orders right now." : "No past orders yet."}</div>`;
   const n = active.filter(o => o.status === "placed").length;
+  n ? startRing() : stopRing();
   const b = $("#newBadge");
   b.hidden = !n;
   b.textContent = n;
@@ -157,7 +202,7 @@ function listenActive() {
   const q = query(collection(db, "orders"), where("hotelId", "==", H.id), where("status", "in", ACTIVE));
   unsub = onSnapshot(q, snap => {
     active = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    if (!first && snap.docChanges().some(c => c.type === "added")) toast("🔔 New order received");
+    if (!first && snap.docChanges().some(c => c.type === "added")) toast("New order received");
     first = false;
     renderOrders();
   }, e => { console.error(e); toast("Could not load orders"); });
@@ -209,7 +254,7 @@ const menu = (() => {
 
   grid.innerHTML = filtered.length
     ? filtered.map(foodCard).join("")
-    : `<div class="empty"><b>🍽️</b>${term ? "No matching foods found." : "No items yet. Tap “Add item” to create your first dish."}</div>`;
+    : `<div class="empty"><b><img class="ico" src="../assets/icons/meals.svg" alt="Meals"></b>${term ? "No matching foods found." : "No items yet. Tap “Add item” to create your first dish."}</div>`;
 
   $("#menuCount").textContent = term
     ? `${filtered.length} matching item${filtered.length === 1 ? "" : "s"} on this page`
@@ -263,7 +308,6 @@ function openFood(f) {
   $("#fPrice").value = f?.price ?? "";
   $("#fOrig").value = f?.originalPrice ?? "";
   $("#fCat").value = f?.category || CATS[0];
-  $("#fEmoji").value = f?.emoji || "";
   $("#fStock").checked = f ? f.inStock !== false : true;
   setVeg(f ? f.veg !== false : true);
   foodPic.set(f?.imageUrl);
@@ -281,7 +325,7 @@ async function saveFood() {
   const data = {
     name, description: $("#fDesc").value.trim(), price,
     originalPrice: orig > price ? orig : null,
-    category: $("#fCat").value, veg, emoji: $("#fEmoji").value.trim(),
+    category: $("#fCat").value, veg,
     imageUrl: foodPic.get(), inStock: $("#fStock").checked
   };
   const btn = $("#foodSave");
@@ -301,7 +345,7 @@ async function saveFood() {
 async function saveProfile() {
   const d = {
     name: $("#pName").value.trim(), cuisine: $("#pCuisine").value.trim(), area: $("#pArea").value.trim(),
-    phone: $("#pPhone").value.trim(), deliveryTime: $("#pTime").value.trim(), emoji: $("#pEmoji").value.trim(),
+    phone: $("#pPhone").value.trim(), deliveryTime: $("#pTime").value.trim(),
     imageUrl: profPic.get()
   };
   if (!d.name) return toast("Hotel name is required");

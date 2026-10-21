@@ -45,8 +45,19 @@
           <div class="field"><label for="aArea">Area</label><input id="aArea" type="text" placeholder="Chakkarakkal"></div>
         </div>
         <div class="field" data-reg hidden><label for="aPhone">Business phone</label><input id="aPhone" type="tel" autocomplete="tel" placeholder="+91 98765 43210"></div>
+        <div class="field" data-reg hidden>
+  <label for="aFssai">FSSAI License / Registration Number</label>
+  <input id="aFssai" type="text" inputmode="numeric" maxlength="14" placeholder="Enter your 14-digit FSSAI number" required>
+</div>
         <div class="field"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email"></div>
         <div class="field"><label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password"></div>
+<div class="field terms" data-reg hidden>
+  <label>
+    <input type="checkbox" id="aTerms">
+    <span>I agree to the <a href="terms.html" target="_blank">Terms and Conditions</a>
+    and <a href="privacy.html" target="_blank">Privacy Policy</a>.</span>
+  </label>
+</div>
         <p class="msg" id="authMsg"></p>
         <button class="btn btn-green block" id="authSubmit" type="submit">Log in</button>
         <button class="link" id="authForgot" type="button">Forgot password?</button>
@@ -62,8 +73,8 @@
     <a href="#" class="logo">Go<em>zzo</em> <small>Partner</small></a>
     <nav>
       <button data-view="orders" class="on"><span><img class="ico" src="../assets/icons/orders.svg" alt="orders" /></span><b>Orders</b><i class="badge" id="newBadge" hidden>0</i></button>
-      <button data-view="menu"><span><img class="ico" class="ico" src="../assets/icons/menu.svg" alt="menu" /></span><b>Menu</b></button>
-      <button data-view="profile"><span>🏨</span><b>Profile</b></button>
+      <button data-view="menu"><span><img class="ico" src="../assets/icons/menu.svg" alt="menu" /></span><b>Menu</b></button>
+      <button data-view="profile"><span><img class="ico" src="../assets/icons/building.svg" alt="Building"></span><b>Profile</b></button>
     </nav>
     <button class="out" id="logoutBtn"><span>↩</span><b>Log out</b></button>
   </aside>
@@ -121,7 +132,7 @@
           <div class="field"><label for="pPhone">Business phone</label><input id="pPhone" type="tel"></div>
           <div class="field"><label for="pTime">Delivery time</label><input id="pTime" type="text" placeholder="30–40 min"></div>
         </div>
-        <div class="field"><label for="pEmoji">Emoji (shown when no photo)</label><input id="pEmoji" type="text" maxlength="4"></div>
+
         <button class="btn btn-green" id="saveProfile">Save changes</button>
       </div>
     </section>
@@ -150,11 +161,11 @@
       </div>
       <div class="two">
         <div class="field"><label for="fCat">Category</label><select id="fCat"></select></div>
-        <div class="field"><label for="fEmoji">Emoji (optional)</label><input id="fEmoji" type="text" maxlength="4" placeholder="🍛"></div>
+
       </div>
       <div class="two">
         <div class="field"><label>Type</label>
-          <div class="seg2"><button type="button" data-veg="1" class="on">🟢 Veg</button><button type="button" data-veg="0">🔴 Non-veg</button></div>
+<div class="seg2"><button type="button" data-veg="1" class="on"><img class="ico-md" src="../assets/icons/veg.svg" alt="Veg"> Veg</button><button type="button" data-veg="0"><img class="ico-md" src="../assets/icons/nonveg.svg" alt="Non-veg"> Non-veg</button></div>
         </div>
         <div class="field"><label>Availability</label>
           <label class="open-sw in"><span>In stock</span><span class="sw"><input type="checkbox" id="fStock" checked><i></i></span></label>

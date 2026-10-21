@@ -24,7 +24,7 @@ let htab = "all";
 let utab = "";
 let modalOrders = [];
 
-const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo">${esc(o.emoji) || "🍽️"}</span>`;
+const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo"><img class="ico-lg" src="../assets/icons/meals.svg" alt="Meals"></span>`;
 const when = o => o.createdAt?.toDate?.().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) || "Just now";
 const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""));
 
@@ -534,7 +534,6 @@ function openHotel(h) {
   $("#hArea").value = h?.area || "";
   $("#hPhone").value = h?.phone || "";
   $("#hTime").value = h?.deliveryTime || "30–40 min";
-  $("#hEmoji").value = h?.emoji || "";
   $("#hRating").value = h?.rating ?? "";
   $("#hOwner").value = h?.ownerUid || "";
   $("#hApproved").checked = h ? !!h.approved : true;
@@ -547,7 +546,7 @@ async function saveHotel() {
   const r = parseFloat($("#hRating").value);
   const d = {
     name: $("#hName").value.trim(), cuisine: $("#hCuisine").value.trim(), area: $("#hArea").value.trim(),
-    phone: $("#hPhone").value.trim(), deliveryTime: $("#hTime").value.trim(), emoji: $("#hEmoji").value.trim(),
+    phone: $("#hPhone").value.trim(), deliveryTime: $("#hTime").value.trim(),
     rating: isNaN(r) ? null : r, ownerUid: $("#hOwner").value.trim(),
     approved: $("#hApproved").checked, isOpen: $("#hOpen").checked, imageUrl: hotelPic.get()
   };
@@ -585,7 +584,6 @@ function openFood(f) {
   $("#fPrice").value = f?.price ?? "";
   $("#fOrig").value = f?.originalPrice ?? "";
   $("#fCat").value = f?.category || CATS[0];
-  $("#fEmoji").value = f?.emoji || "";
   $("#fStock").checked = f ? f.inStock !== false : true;
   setVeg(f ? f.veg !== false : true);
   foodPic.set(f?.imageUrl);
@@ -602,7 +600,7 @@ async function saveFood() {
   if (!hotels.has(hid)) return toast("Select a hotel");
   const d = {
    hotelId: hid, hotelName: hotels.get(hid).name, hotelApproved: hotels.get(hid).approved === true, name, description: $("#fDesc").value.trim(), price,
-    originalPrice: orig > price ? orig : null, category: $("#fCat").value, veg, emoji: $("#fEmoji").value.trim(),
+    originalPrice: orig > price ? orig : null, category: $("#fCat").value, veg,
     imageUrl: foodPic.get(), inStock: $("#fStock").checked
   };
   const btn = $("#fSave");
