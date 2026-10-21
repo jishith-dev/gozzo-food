@@ -279,3 +279,8 @@ button.stat:hover{transform:translateY(-3px);box-shadow:var(--sh-md)}
 .filters input[type="search"]::-webkit-search-cancel-button {
   cursor: pointer;
 }
+
+.ico{width:1.6em;height:1.6em;display:inline-block;vertical-align:-.4em;flex-shrink:0;object-fit:contain}
+.chip .ico{width:26px;height:26px}
+.ico-sm{width:16px;height:16px;vertical-align:-.25em}
+.ico-lg{width:48px;height:48px;display:block;margin:0 auto 10px}

@@ -144,7 +144,7 @@ function renderOrders() {
   const list = (otab === "active" ? active : history).slice().sort(sortNew);
   $("#orderList").innerHTML = list.length
     ? list.map(orderCard).join("")
-    : `<div class="empty"><b>${otab === "active" ? "🧾" : "📦"}</b>${otab === "active" ? "No active orders right now." : "No past orders yet."}</div>`;
+    : `<div class="empty"><b>${otab === "active" ? '<img class="ico" src="../assets/icons/orders.svg" alt="orders">' : "📦"}</b>${otab === "active" ? "No active orders right now." : "No past orders yet."}</div>`;
   const n = active.filter(o => o.status === "placed").length;
   const b = $("#newBadge");
   b.hidden = !n;
