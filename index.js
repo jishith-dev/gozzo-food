@@ -303,6 +303,7 @@ function renderCart(pop) {
   const n = list.reduce((a, i) => a + i.qty, 0);
   const c = $("#cartCount");
   c.textContent = n;
+  $("#fabCartCount").textContent = n;
   if (pop) { c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); }
   $("#cartHotel").textContent = cart.hotelName;
   $("#drawerFoot").hidden = !list.length;
@@ -552,6 +553,10 @@ $("#acctBtn").addEventListener("click", () => {
   else openAuth();
 });
 $("#cartBtn").addEventListener("click", openCart);
+$("#fabCart").addEventListener("click", e => {
+  e.preventDefault();
+  openCart();
+});
 $("#cartClose").addEventListener("click", closeCart);
 $("#overlay").addEventListener("click", closeCart);
 $("#checkoutBtn").addEventListener("click", checkout);
