@@ -82,6 +82,7 @@ const hotelCard = h => `
   <div class="body">
     <h3>${esc(h.name)}</h3>
     <p>${esc(h.cuisine)}</p>
+    <p>fssai: ${esc(h.fssai)}</p>
     <div class="meta"><span class="rate">${h.rating ? "★ " + esc(h.rating) : "New"}</span><span>${esc(h.deliveryTime || "30–40 min")}</span>${h.area ? `<span>${esc(h.area)}</span>` : ""}</div>
   </div>
 </article>`;
@@ -100,7 +101,7 @@ const foodCard = f => {
   <div class="body">
     <div class="row"><span class="veg ${f.veg === false ? "nv" : ""}"></span><h3>${esc(f.name)}</h3></div>
     <p class="by">${esc(f.hotelName)}</p>
-    <p class="desc">${esc(f.description)}</p>
+    <p class="desc">${esc(f.description) || ""}</p>
     <div class="foot">
       <div class="price">${inr(f.price)}${off ? `<s>${inr(f.originalPrice)}</s>` : ""}</div>
       ${!ok ? `<span class="oos">${closed ? "Hotel closed" : "Sold out"}</span>` : q ? stepper(f.id, q) : `<button class="add" data-add="${esc(f.id)}">Add</button>`}
@@ -427,11 +428,11 @@ const distKm = (a, b, c, d) => {
 function renderGeo() {
   const m = {
     idle: `Delivery area: within ${SERVICE.radiusKm} km of ${SERVICE.name}.`,
-    in: `✅ You're ${geo.km?.toFixed(0)} km away. We deliver to your location.`,
-    out: `⚠️ You're ${geo.km?.toFixed(0)} km away, outside our ${SERVICE.radiusKm} km area.`,
+    in: `<img class="ico" src="../assets/icons/done.svg" alt="done" > You're ${geo.km?.toFixed(0)} km away. We deliver to your location.`,
+    out: `<img class="ico" src="../assets/icons/warning.svg" alt="warning" > You're ${geo.km?.toFixed(0)} km away, outside our ${SERVICE.radiusKm} km area.`,
     denied: "Location not available. We'll confirm your area by phone."
   };
-  $("#geoText").textContent = m[geo.status];
+  $("#geoText").innerHTML = m[geo.status];
   $("#geoBox").className = "geo " + geo.status;
 }
 
@@ -455,7 +456,7 @@ function locate() {
   });
 }
 
-const STEPS = [["placed", "Placed"], ["accepted", "Accepted"], ["preparing", "Preparing"], ["out_for_delivery", "On the way"], ["delivered", "Delivered"]];
+const STEPS = [["placed", "Placed"], ["accepted", "Accepted"], ["preparing", "Preparing"], ["ready", "Ready"], ["out_for_delivery", "On the way"], ["delivered", "Delivered"]];
 
 const myOrders = () => { try { return JSON.parse(localStorage.getItem("gozzo_orders")) || []; } catch { return []; } };
 const rememberOrder = id => { try { localStorage.setItem("gozzo_orders", JSON.stringify([id, ...myOrders()].slice(0, 20))); } catch {} };
@@ -466,12 +467,16 @@ function trackCard(o) {
   const when = o.createdAt?.toDate?.().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) || "Just now";
   return `
 <div class="to">
-  <div class="to-head"><b>#${esc(o.id.slice(0, 6).toUpperCase())}</b><span class="pill ${bad ? "bad" : ""}">${bad ? "Cancelled" : esc(STEPS[i]?.[1] || o.status)}</span></div>
+  <div class="to-head">
+    <b>#${esc(o.id.slice(0, 6).toUpperCase())}</b>
+    <span class="pill ${bad ? "bad" : `status-${esc(o.status)}`}">${bad ? "Cancelled" : esc(STEPS[i]?.[1] || o.status)}</span>
+  </div>
   <p class="to-sub">${esc(o.hotelName)} · ${esc(when)}</p>
   <p class="to-items">${(o.items || []).map(x => `${esc(x.name)} × ${x.qty}`).join(", ")}</p>
   ${bad ? "" : `<div class="bar">${STEPS.map((s, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("")}</div>`}
-  <div class="to-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
-</div>`;
+  <div class="to-foot"><span>Cash on delivery   </span><strong>${inr(o.total)}</strong></div>
+</div>
+<hr class="to-divider">`;
 }
 
 async function loadTrack() {
@@ -494,7 +499,7 @@ async function loadTrack() {
   orders.sort((a, b) => (b.createdAt?.seconds || 9e9) - (a.createdAt?.seconds || 9e9));
   body.innerHTML = orders.length
     ? orders.map(trackCard).join("") + (session.user ? "" : '<p class="sub">Showing guest orders from this device. Sign in to keep all your orders in one place.</p>')
-    : `<div class="empty-t"><b>📦</b>No orders yet.${session.user ? "" : "<br>Orders you place as a guest on this device appear here."}</div>`;
+    : `<div class="empty-t"><b><img class="ico-md" src="../assets/icons/box.svg" alt="box"></b>No orders yet.${session.user ? "" : "<br>Orders you place as a guest on this device appear here."}</div>`;
 }
 
 function openTrack() {

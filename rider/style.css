@@ -218,3 +218,8 @@ select:focus{border-color:var(--g);background:var(--white)}
 .assign select{width:100%}
 .pill.ready{background:#fff4e0;color:#b06f00}
 .pill.out_for_delivery{background:#e6f0ff;color:#2a5fc4}
+
+.ico{width:1.6em;height:1.6em;display:inline-block;vertical-align:-.4em;flex-shrink:0;object-fit:contain}
+.chip .ico{width:26px;height:26px}
+.ico-sm{width:16px;height:16px;vertical-align:-.25em}
+.ico-lg{width:48px;height:48px;display:block;margin:0 auto 10px}

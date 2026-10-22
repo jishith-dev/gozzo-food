@@ -36,10 +36,11 @@
     <nav>
       <button data-view="dashboard" class="on"><span><img class="ico" src="../assets/icons/stats.svg" alt="Dashboard" /></span><b>Dashboard</b></button>
       <button data-view="orders"><span><img class="ico" src="../assets/icons/orders.svg" alt="orders" /></span><b>Orders</b><i class="badge" id="readyBadge" hidden>0</i></button>
-      <button data-view="riders"><span>🛵</span><b>Riders</b></button>
-      <button data-view="hotels"><span>🏨</span><b>Hotels</b><i class="badge" id="pendBadge" hidden>0</i></button>
+      <button data-view="riders"><span><img class="ico" src="../assets/icons/scooter.svg" alt="scooter" /></span><b>Riders</b></button>
+      <button data-view="hotels"><span><img class="ico" src="../assets/icons/building.svg" alt="Building" /></span><b>Hotels</b><i class="badge" id="pendBadge" hidden>0</i></button>
       <button data-view="foods"><span><img class="ico" src="../assets/icons/meals.svg" alt="Food" /></span><b>Foods</b></button>
       <button data-view="users"><span><img class="ico" src="../assets/icons/users.svg" alt="Users" /></span><b>Users</b></button>
+      <button data-view="deleted"><span><img class="ico" src="../assets/icons/trash.svg" alt="Trash" /></span><b>Deleted</b><i class="badge" id="delBadge" hidden>0</i></button>
     </nav>
   </aside>
 
@@ -90,7 +91,10 @@
         <section id="vRiders" hidden>
       <div class="ulist" id="riderGrid"></div>
     </section>
-
+    <section id="vDeleted" hidden>
+      <p class="sub" style="margin-bottom:16px">These accounts are blocked and removed from Gozzo, but their login still exists. Delete each email in Firebase Console → Authentication → Users, then tap Done.</p>
+      <div class="ulist" id="deletedList"></div>
+    </section>
     <section id="vFoods" hidden>
       <div class="filters">
         <select id="fHotelF"><option value="">All hotels</option></select>
@@ -181,7 +185,7 @@
       </div>
       <div class="two">
         <div class="field"><label>Type</label>
-          <div class="seg2"><button type="button" data-veg="1" class="on">🟢 Veg</button><button type="button" data-veg="0">🔴 Non-veg</button></div></div>
+          <div class="seg2"><button type="button" data-veg="1" class="on"><img class="ico" src="../assets/icons/veg.svg" alt="Veg" /> Veg</button><button type="button" data-veg="0"><img class="ico" src="../aseets/icons/nonveg.svg" alt="non veg" /> Non-veg</button></div></div>
         <div class="field"><label>Availability</label>
           <label class="open-sw in"><span>In stock</span><span class="sw"><input type="checkbox" id="fStock" checked><i></i></span></label></div>
       </div>
@@ -226,7 +230,19 @@
     </div>
   </div>
 </div>
-
+<div class="modal-overlay" id="delModal">
+  <div class="modal small">
+    <div class="modal-top"><h2>One step left</h2><button class="x" data-close="delModal" aria-label="Close">✕</button></div>
+    <div class="modal-pad">
+      <p class="sub" id="delText"></p>
+      <div class="two">
+        <button class="btn btn-ghost" id="delCopy" data-dcopy="">Copy email</button>
+        <a class="btn btn-green" href="https://console.firebase.google.com/project/gozzo-food/authentication/users" target="_blank" rel="noopener">Open console</a>
+      </div>
+      <button class="btn btn-ghost block" data-close="delModal">Later</button>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script type="module" src="app.js"></script>

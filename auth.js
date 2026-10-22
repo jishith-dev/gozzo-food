@@ -51,14 +51,24 @@ async function sync(u) {
   } catch {
     session.profile = session.profile || { name: u.displayName || "" };
   }
-  
+
   if (session.profile?.blocked === true) {
     await signOut(auth);
     session.user = null;
     session.profile = null;
-    return false;
+    return "blocked";
   }
-  return true;
+
+  // only customers may use this site
+  const role = session.profile?.role;
+  if (role && role !== "user") {
+    await signOut(auth);
+    session.user = null;
+    session.profile = null;
+    return "role";
+  }
+
+  return "ok";
 }
 
 onAuthStateChanged(auth, async u => {
@@ -148,7 +158,9 @@ el.form.addEventListener("submit", async e => {
         await signOut(auth);
         note("Email not verified. We sent a fresh link, check your inbox.");
       } else {
-        if (!(await sync(c.user))) note("This account has been blocked.");
+                const res = await sync(c.user);
+        if (res === "blocked") note("This account has been blocked.");
+        else if (res === "role") note("This is not a customer account. Please use the partner, rider or admin portal.");
         else {
           emit();
           closeAuth(true);

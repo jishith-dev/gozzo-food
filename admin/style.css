@@ -284,3 +284,30 @@ button.stat:hover{transform:translateY(-3px);box-shadow:var(--sh-md)}
 .chip .ico{width:26px;height:26px}
 .ico-sm{width:16px;height:16px;vertical-align:-.25em}
 .ico-lg{width:48px;height:48px;display:block;margin:0 auto 10px}
+
+.tl{list-style:none;background:var(--cream);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:5px;font-size:12px}
+.tl li{display:flex;justify-content:space-between;gap:10px}
+.tl li span:first-child{color:var(--muted);font-weight:600}
+.tl i{font-style:normal;color:var(--g);font-weight:600;margin-left:4px}
+.flag.auto{background:#fdeaea;color:var(--red)}
+.fssai{font-size:12px;font-weight:600;color:var(--g);margin-bottom:8px}
+.fssai.miss{color:#b06f00}
+
+/* Tabs wrap instead of overflowing */
+.seg{flex-wrap:wrap}
+@media(max-width:560px){
+  .seg button{padding:8px 14px;font-size:12.5px}
+}
+
+/* Bottom menu: all 7 items fit the screen */
+@media(max-width:900px){
+  .side nav{gap:0;justify-content:stretch;min-width:0}
+  .side nav button{flex:1 1 0;min-width:0;padding:8px 2px;font-size:10px;align-items:center;justify-content:center}
+  .side nav button b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .side nav span{font-size:18px}
+  .side nav .ico{width:20px;height:20px}
+  .badge{top:2px;right:2px;min-width:16px;height:16px;padding:0 4px;font-size:10px}
+}
+
+.wait{margin-left:8px;padding:2px 8px;border-radius:99px;background:#fff;color:var(--g);font-variant-numeric:tabular-nums}
+.wait.late{background:var(--red);color:#fff}

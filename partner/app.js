@@ -1,6 +1,6 @@
 import { db } from "./firebase.js";
 import {
-  collection, doc, addDoc, updateDoc, deleteDoc, getDocs, onSnapshot, query, where, limit, startAfter, writeBatch, serverTimestamp
+  collection, doc, addDoc, updateDoc, deleteDoc, getDocs, onSnapshot, query, where, limit, startAfter, writeBatch, serverTimestamp, runTransaction
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, logout } from "./auth.js";
 
@@ -41,6 +41,7 @@ function ding(t0, freq = 1568) {
 }
 
 function ring() {
+  navigator.vibrate?.([300, 150, 300, 150, 300]);
   if (!actx || actx.state !== "running") return;
   const t = actx.currentTime;
   ding(t);
@@ -57,6 +58,7 @@ function startRing() {
 function stopRing() {
   clearInterval(ringTimer);
   ringTimer = null;
+  navigator.vibrate?.(0);
 }
 
 /* ---------- State ---------- */
@@ -194,6 +196,33 @@ function syncRing() {
   needs ? startRing() : stopRing();
 }
 
+const AUTO_CANCEL = {
+  placed:    { mins: 15, from: "createdAt",   why: "Hotel did not accept in time" },
+  accepted:  { mins: 15, from: "acceptedAt",  why: "Hotel did not start preparing in time" },
+  preparing: { mins: 30, from: "preparingAt", why: "Hotel did not mark ready in time" }
+};
+const cancelling = new Set();
+
+async function autoCancel() {
+  const now = Date.now();
+  for (const o of active) {
+    const r = AUTO_CANCEL[o.status];
+    const start = r && o[r.from]?.toMillis?.();
+    const key = o.id + o.status;
+    if (!start || now - start < r.mins * MIN || cancelling.has(key)) continue;
+    cancelling.add(key);
+    try {
+      await runTransaction(db, async tx => {
+        const ref = doc(db, "orders", o.id);
+        const cur = (await tx.get(ref)).data();
+        if (!cur || cur.status !== o.status) return;   // hotel acted at the last second
+        tx.update(ref, { status: "cancelled", cancelReason: r.why });
+      });
+      toast("Order #" + o.id.slice(0, 6).toUpperCase() + " auto-cancelled");
+    } catch (e) { console.error(e); }
+  }
+}
+
 // Moves the orange fill across the button and updates the countdown text
 function tick() {
   const now = Date.now();
@@ -210,6 +239,7 @@ function tick() {
     el.classList.toggle("late", left < 0);
   });
   syncRing();
+  autoCancel();
 }
 setInterval(tick, 1000);
 

@@ -1,1 +1,23 @@
-const _0x5d6305=_0x27a9;(function(_0x5ed313,_0x2a34db){const _0x1a3292=_0x27a9,_0x43441e=_0x5ed313();while(!![]){try{const _0x2fd98d=parseInt(_0x1a3292(0x108))/(-0xeb8+0x1031+-0x178)+-parseInt(_0x1a3292(0xef))/(0x1b*0x2d+0x2a9*-0x1+0x10a*-0x2)+parseInt(_0x1a3292(0x10a))/(0x7*-0x1b1+0x9b+0x1*0xb3f)*(-parseInt(_0x1a3292(0x100))/(-0x1613*-0x1+-0x3ef+-0x1220))+parseInt(_0x1a3292(0xfd))/(0x5*0x133+-0xc*0x329+0x1ff2)*(-parseInt(_0x1a3292(0x103))/(-0x2*-0x752+0x1df*0xe+-0xa34*0x4))+parseInt(_0x1a3292(0x104))/(0xb*-0x22d+-0x269e+-0x1f4a*-0x2)*(-parseInt(_0x1a3292(0xf3))/(-0x1355+-0xa97*-0x3+-0x8*0x18d))+parseInt(_0x1a3292(0xf2))/(-0x2*0x119c+-0xb5f+0x2ea0)*(-parseInt(_0x1a3292(0xf4))/(-0xbaa+-0x579*0x5+0x2711))+parseInt(_0x1a3292(0xee))/(0x130f+-0x179e+-0x1f*-0x26);if(_0x2fd98d===_0x2a34db)break;else _0x43441e['push'](_0x43441e['shift']());}catch(_0x280e29){_0x43441e['push'](_0x43441e['shift']());}}}(_0xa5bc,0xabd15+-0xb2d09+-0x92e2*-0xd));import{initializeApp}from'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';import{getAuth}from'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';function _0x27a9(_0x3e309a,_0x34b982){_0x3e309a=_0x3e309a-(0x199f+-0x12ec+-0x5cf*0x1);const _0x1466b9=_0xa5bc();let _0x2c5f6c=_0x1466b9[_0x3e309a];return _0x2c5f6c;}import{getFirestore}from'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';const firebaseConfig={'apiKey':_0x5d6305(0xe6)+_0x5d6305(0xfb)+_0x5d6305(0xfc)+_0x5d6305(0xff),'authDomain':_0x5d6305(0xf0)+_0x5d6305(0xeb)+_0x5d6305(0xf9),'projectId':_0x5d6305(0xf0),'storageBucket':_0x5d6305(0xf0)+_0x5d6305(0x102)+_0x5d6305(0x109),'messagingSenderId':_0x5d6305(0x101)+'01','appId':_0x5d6305(0x106)+_0x5d6305(0x105)+_0x5d6305(0xec)+_0x5d6305(0xe4)+'4'};export const app=initializeApp(firebaseConfig);export const auth=getAuth(app);export const db=getFirestore(app);export const SCRIPT_URL=_0x5d6305(0xe7)+_0x5d6305(0xf5)+_0x5d6305(0xf1)+_0x5d6305(0xf6)+_0x5d6305(0x107)+_0x5d6305(0xf8)+_0x5d6305(0xfa)+_0x5d6305(0xf7)+_0x5d6305(0xea)+_0x5d6305(0xfe)+_0x5d6305(0xe5)+_0x5d6305(0xed);export const SERVICE={'name':_0x5d6305(0xe9)+'al','lat':11.8695,'lng':75.441,'radiusKm':0xa};export const PHONE=_0x5d6305(0xe8)+'51';function _0xa5bc(){const _0x3f40d4=['https://sc','9186065641','Chakkarakk','e7ENVBS5DC','.firebasea','fe11ca89c4','exec','26823027EeUtbU','466192FBrUnS','gozzo-food','e.com/macr','45QvZqNA','2257816riNhaQ','1305740gTlPwb','ript.googl','os/s/AKfyc','7imt02Eng_','Sp7osInuxd','pp.com','3aAaxyleuL','_KuKQZMSMT','ePMrm8DqwH','2110DEvIoI','mzQuu6BLki','ERFKVW89Q','555188VtUxUO','5616032443','.firebases','10770iihfPU','7FxxZKh','4301:web:e','1:56160324','bxXsy6PvrF','86189PTkeMC','torage.app','3huYEtd','48fc06dc04','08kyz_IUg/','AIzaSyDQ3f'];_0xa5bc=function(){return _0x3f40d4;};return _0xa5bc();}export const WHATSAPP=_0x5d6305(0xe8)+'51';
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDQ3f_KuKQZMSMTePMrm8DqwHERFKVW89Q",
+  authDomain: "gozzo-food.firebaseapp.com",
+  projectId: "gozzo-food",
+  storageBucket: "gozzo-food.firebasestorage.app",
+  messagingSenderId: "561603244301",
+  appId: "1:561603244301:web:efe11ca89c448fc06dc044"
+};
+
+export const app = initializeApp(firebaseConfig, "user");
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+
+export const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxXsy6PvrFSp7osInuxd3aAaxyleuL7imt02Eng_e7ENVBS5DCmzQuu6BLki08kyz_IUg/exec";
+
+export const SERVICE = { name: "Chakkarakkal", lat: 11.8695, lng: 75.441, radiusKm: 10 };
+
+export const PHONE = "918606564151";
+export const WHATSAPP = "918606564151";

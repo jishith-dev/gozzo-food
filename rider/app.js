@@ -8,6 +8,53 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const inr = n => "₹" + Number(n || 0).toLocaleString("en-IN");
 
+/* ---------- Bell ---------- */
+let actx = null;
+let ringTimer = null;
+
+const unlockAudio = () => {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === "suspended") actx.resume();
+};
+["click", "touchstart", "keydown"].forEach(ev =>
+  document.addEventListener(ev, unlockAudio, { passive: true })
+);
+
+function ding(t0, freq = 1568) {
+  [[1, 1], [2.76, .5], [5.4, .25], [8.93, .12]].forEach(([m, a]) => {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = "sine";
+    o.frequency.value = freq * m;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(a * 0.35, t0 + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.3 / Math.sqrt(m));
+    o.connect(g).connect(actx.destination);
+    o.start(t0);
+    o.stop(t0 + 1.4);
+  });
+}
+
+function ring() {
+  navigator.vibrate?.([300, 150, 300, 150, 300]);
+  if (!actx || actx.state !== "running") return;
+  const t = actx.currentTime;
+  ding(t);
+  ding(t + 0.45);
+  ding(t + 0.9);
+}
+
+function startRing() {
+  if (ringTimer) return;
+  ring();
+  ringTimer = setInterval(ring, 5000);
+}
+
+function stopRing() {
+  clearInterval(ringTimer);
+  ringTimer = null;
+  navigator.vibrate?.(0);
+}
+
 const LABEL = { ready: "Ready for pickup", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
 const TITLES = { orders: "Orders", history: "History", profile: "Profile" };
 
@@ -93,8 +140,9 @@ function renderActive() {
     ? list.map(o => orderCard(o, true)).join("")
     : `<div class="empty">${R.approved ? "No deliveries assigned right now." : "Waiting for account approval."}</div>`;
   const b = $("#orderBadge");
-  b.hidden = !list.length;
+    b.hidden = !list.length;
   b.textContent = list.length;
+  active.some(o => o.status === "ready") ? startRing() : stopRing();
 }
 
 function listen() {
@@ -189,6 +237,7 @@ onSession(s => {
   } else {
     unsub?.();
     unsub = null;
+    stopRing();
     active = [];
     history = [];
     R = null;

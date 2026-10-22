@@ -1,7 +1,7 @@
 import { auth, db } from "./firebase.js";
 import { reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 import {
-  collection, doc, addDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit,
+  collection, doc, setDoc, addDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit,
   startAfter, writeBatch, serverTimestamp, Timestamp, onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, logout, note } from "./auth.js";
@@ -10,12 +10,59 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const inr = n => "₹" + Number(n || 0).toLocaleString("en-IN");
 
+/* ---------- Bell ---------- */
+let actx = null;
+let ringTimer = null;
+
+const unlockAudio = () => {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === "suspended") actx.resume();
+};
+["click", "touchstart", "keydown"].forEach(ev =>
+  document.addEventListener(ev, unlockAudio, { passive: true })
+);
+
+function ding(t0, freq = 1568) {
+  [[1, 1], [2.76, .5], [5.4, .25], [8.93, .12]].forEach(([m, a]) => {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = "sine";
+    o.frequency.value = freq * m;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(a * 0.35, t0 + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.3 / Math.sqrt(m));
+    o.connect(g).connect(actx.destination);
+    o.start(t0);
+    o.stop(t0 + 1.4);
+  });
+}
+
+function ring() {
+  navigator.vibrate?.([300, 150, 300, 150, 300]);
+  if (!actx || actx.state !== "running") return;
+  const t = actx.currentTime;
+  ding(t);
+  ding(t + 0.45);
+  ding(t + 0.9);
+}
+
+function startRing() {
+  if (ringTimer) return;
+  ring();
+  ringTimer = setInterval(ring, 5000);
+}
+
+function stopRing() {
+  clearInterval(ringTimer);
+  ringTimer = null;
+  navigator.vibrate?.(0);
+}
+
 const CATS = ["Biryani", "Meals", "North Indian", "South Indian", "Chinese", "Pizza", "Burger", "Sandwich", "Rolls & Wraps", "Chicken", "Seafood", "Snacks", "Bakery", "Desserts", "Ice Cream", "Juices", "Drinks"];
 const STATUSES = ["placed", "accepted", "preparing", "ready", "out_for_delivery", "delivered", "cancelled"];
 const LABEL = { placed: "New", accepted: "Accepted", preparing: "Preparing", ready: "Ready", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
 const ACTIVE = STATUSES.slice(0, 5);
 const ROLE = { user: "Customer", hotel: "Hotel", rider: "Rider", admin: "Admin" };
-const TITLES = { dashboard: "Dashboard", orders: "Orders", riders: "Riders", hotels: "Hotels", foods: "Foods", users: "Users" };
+const TITLES = { dashboard: "Dashboard", orders: "Orders", riders: "Riders", hotels: "Hotels", foods: "Foods", users: "Users", deleted: "Deleted accounts" };
 
 const hotels = new Map();
 const users = new Map();
@@ -128,8 +175,8 @@ function makeList({ col, size, grid, pagerEl, render, empty, order, sort, search
     return getDocs(query(...parts));
   };
 
-  const load = async () => {
-    grid.innerHTML = sk;
+    const load = async (silent = false) => {
+    if (!silent) grid.innerHTML = sk;
 
     const term = searchEl?.value.trim().toLocaleLowerCase("en-IN");
 
@@ -241,10 +288,39 @@ function riderBlock(o) {
       .sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0) || byName(a, b));
     if (!list.length) return '<p class="flag">No approved riders. Approve one in the Riders tab.</p>';
     const opts = list.map(r => `<option value="${esc(r.id)}" ${r.id === o.riderId ? "selected" : ""}>${r.online ? "● " : "○ "}${esc(r.name)} · ${esc(r.vehicle || "")}</option>`).join("");
-    return `<div class="assign"><label>${o.riderId ? "Assigned to " + esc(o.riderName || "rider") + " · reassign" : "Assign rider"}</label><select data-assign="${esc(o.id)}"><option value="">Choose rider…</option>${opts}</select></div>`;
+    const since = o.readyAt?.toMillis?.();
+    const wait = since && !o.riderId ? `<span class="wait" data-since="${since}"></span>` : "";
+    return `<div class="assign"><label>${o.riderId ? "Assigned to " + esc(o.riderName || "rider") + " · reassign" : "Assign rider"}${wait}</label><select data-assign="${esc(o.id)}"><option value="">Choose rider…</option>${opts}</select></div>`;
   }
-  if (o.riderId) return `<p class="o-note">Rider: ${esc(o.riderName || o.riderId)}</p>`;
+  
+    if (o.riderId) return `<p class="o-note">Rider: ${esc(o.riderName || o.riderId)}${o.riderPhone ? ` · <a href="tel:${esc(o.riderPhone)}">${esc(o.riderPhone)}</a>` : ""}</p>`;
   return "";
+}
+
+const fmt = t => t?.toDate?.().toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+function timeline(o) {
+  const steps = [
+    ["Placed", o.createdAt], ["Accepted", o.acceptedAt], ["Preparing", o.preparingAt],
+    ["Ready", o.readyAt], ["Rider assigned", o.assignedAt], ["Delivered", o.deliveredAt]
+  ].filter(([, t]) => t?.toDate);
+  if (!steps.length) return "";
+  let prev = null;
+  const rows = steps.map(([label, t]) => {
+    const ms = t.toMillis();
+    const gap = prev ? `<i>+${Math.max(0, Math.round((ms - prev) / 60000))} min</i>` : "";
+    prev = ms;
+    return `<li><span>${label}</span><span>${esc(fmt(t))} ${gap}</span></li>`;
+  });
+  if (o.prepExtensions > 0) rows.push("<li><span>Extension</span><span>+10 min used</span></li>");
+  return `<ul class="tl">${rows.join("")}</ul>`;
+}
+
+function cancelInfo(o) {
+  if (o.status !== "cancelled") return "";
+  if (o.cancelReason) return `<p class="flag auto">Auto-cancelled: ${esc(o.cancelReason)}</p>`;
+  if (o.riderNote) return `<p class="flag">Cancelled by rider: ${esc(o.riderNote)}</p>`;
+  return '<p class="flag soft">Cancelled manually (hotel or admin)</p>';
 }
 
 function orderCard(o) {
@@ -256,11 +332,13 @@ function orderCard(o) {
   <div class="o-head"><b>#${esc(o.id.slice(0, 6).toUpperCase())}</b>
     <select class="st" data-status="${esc(o.id)}">${STATUSES.map(s => `<option value="${s}" ${s === o.status ? "selected" : ""}>${LABEL[s]}</option>`).join("")}</select></div>
   <p class="o-time">${esc(when(o))} · ${esc(o.hotelName)} · ${o.userType === "user" ? "Customer" : "Guest"}</p>
+  ${cancelInfo(o)}
   <div class="o-cust"><strong>${esc(o.name)}</strong><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
   <p class="o-addr">${esc(o.address)}, ${esc(o.place)} ${map}</p>
   ${flag}
   ${o.note ? `<p class="o-note">📝 ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
+  ${timeline(o)}
   <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
   ${riderBlock(o)}
   <div class="o-acts"><button class="btn btn-ghost sm" data-odel="${esc(o.id)}">Delete order</button></div>
@@ -275,6 +353,7 @@ function hotelCard(h) {
   <div class="body">
     <h3>${esc(h.name)}</h3>
     <p>${esc(h.cuisine)} · ${esc(h.area)}<br>${esc(h.phone || "")}</p>
+    <div class="fssai ${h.fssai ? "" : "miss"}">FSSAI: ${esc(h.fssai || "not provided")}</div>
     <div class="pills"><span class="pill ${h.approved ? "" : "warn"}">${h.approved ? "Approved" : "Pending"}</span><span class="pill ${h.isOpen === false ? "off" : ""}">${h.isOpen === false ? "Closed" : "Open"}</span></div>
     <div class="acts three">
       <button class="mini ${h.approved ? "" : "ok"}" data-happ="${esc(h.id)}">${h.approved ? "Unapprove" : "Approve"}</button>
@@ -309,18 +388,17 @@ function userRow(u) {
   <div class="av">${esc((u.name || u.email || "?")[0].toUpperCase())}</div>
   <div class="u-info"><b>${esc(u.name || "—")}</b><small>${esc(u.email)}</small><small>${esc(u.phone || "")}</small></div>
   <span class="pill ${esc(u.role)}">${ROLE[u.role] || esc(u.role)}</span>
-  ${u.blocked ? '<span class="pill cancelled">Blocked</span>' : ""}
+  ${u.deleted ? '<span class="pill cancelled">Deleted</span>' : u.blocked ? '<span class="pill cancelled">Blocked</span>' : ""}
   <div class="acts">
     <button class="mini" data-uorders="${esc(u.id)}">Orders</button>
     <button class="mini" data-uedit="${esc(u.id)}">Edit</button>
-    ${me ? "" : `<button class="mini" data-ublock="${esc(u.id)}">${u.blocked ? "Unblock" : "Block"}</button><button class="mini del" data-udel="${esc(u.id)}">Delete</button>`}
+    ${me || u.deleted ? "" : `<button class="mini" data-ublock="${esc(u.id)}">${u.blocked ? "Unblock" : "Block"}</button><button class="mini del" data-udel="${esc(u.id)}">Delete</button>`}
   </div>
 </div>`;
 }
 
 
-/* ---------- Lists ---------- */
-
+// Lists 
 const lists = {
   orders: makeList({
     col: "orders",
@@ -348,7 +426,7 @@ const lists = {
     sort: byName,
     searchEl: $("#hSearch"),
     searchFields: h => [
-      h.id, h.name, h.cuisine, h.area, h.phone, h.ownerUid
+      h.id, h.name, h.cuisine, h.area, h.phone, h.ownerUid, h.fssai
     ]
   }),
 
@@ -438,7 +516,7 @@ async function loadDash() {
     const pl = pend.docs.map(d => ({ id: d.id, ...d.data() }));
     pl.forEach(h => hotels.set(h.id, h));
     $("#pendList").innerHTML = pl.length
-      ? pl.map(h => `<div class="rowi"><div><b>${esc(h.name)}</b><small>${esc(h.cuisine)} · ${esc(h.area)}</small></div><div class="r"><button class="mini ok" data-happ="${esc(h.id)}">Approve</button></div></div>`).join("")
+      ? pl.map(h => `<div class="rowi"><div><b>${esc(h.name)}</b><small>${esc(h.cuisine)} · ${esc(h.area)}</small><small>FSSAI: ${esc(h.fssai || "not provided")}</small></div><div class="r"><button class="mini ok" data-happ="${esc(h.id)}">Approve</button></div></div>`).join("")
       : '<p class="sub">No hotels waiting for approval.</p>';
     $("#recentList").innerHTML = recent.docs.length
       ? recent.docs.map(d => { const o = d.data(); return `<div class="rowi"><div><b>#${esc(d.id.slice(0, 6).toUpperCase())} · ${esc(o.name)}</b><small>${esc(o.hotelName)} · ${inr(o.total)}</small></div><div class="r"><span class="pill ${esc(o.status)}">${LABEL[o.status] || esc(o.status)}</span></div></div>`; }).join("")
@@ -481,20 +559,56 @@ async function toggleRider(id) {
   } catch (e) { console.error(e); toast("Could not update rider"); }
 }
 
-// realtime: badge + toast when an order is ready and has no rider yet
+// realtime: watches all active orders
 let readyUnsub = null;
+let liveOrders = [];
+let liveT = null;
+
+function syncAdminRing() {
+  const need = liveOrders.filter(o => o.status === "ready" && !o.riderId).length;
+  const b = $("#readyBadge");
+  b.hidden = !need;
+  b.textContent = need;
+  need ? startRing() : stopRing();
+}
+
+// refresh the visible page after a change, without closing a dropdown you are using
+function scheduleLive() {
+  clearTimeout(liveT);
+  liveT = setTimeout(() => {
+    const a = document.activeElement;
+    if (a && a.tagName === "SELECT" && a.closest("#orderList, #omBody")) return scheduleLive();
+    if (view === "orders" && !$("#oSearch").value.trim()) loadRiders().then(() => lists.orders.load(true));
+    else if (view === "dashboard") loadDash();
+  }, 800);
+}
+
 function watchReady() {
   if (readyUnsub) return;
   let first = true;
-  readyUnsub = onSnapshot(query(collection(db, "orders"), where("status", "==", "ready")), snap => {
-    const need = snap.docs.filter(d => !d.data().riderId).length;
-    const b = $("#readyBadge");
-    b.hidden = !need;
-    b.textContent = need;
-    if (!first && snap.docChanges().some(c => c.type === "added" && !c.doc.data().riderId)) toast("Order ready. Assign a rider");
+  readyUnsub = onSnapshot(query(collection(db, "orders"), where("status", "in", ACTIVE)), snap => {
+    liveOrders = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
+    syncAdminRing();
+    if (!first) {
+      const ch = snap.docChanges();
+      if (ch.some(c => c.type === "added" && c.doc.data().status === "placed")) toast("New order received");
+      if (ch.some(c => c.type !== "removed" && c.doc.data().status === "ready" && !c.doc.data().riderId)) toast("Order ready. Assign a rider");
+      if (ch.length) scheduleLive();
+    }
     first = false;
   }, e => { console.error(e); readyUnsub = null; });
 }
+
+// waiting timers on Ready cards
+setInterval(() => {
+  const now = Date.now();
+  document.querySelectorAll("[data-since]").forEach(el => {
+    const s = Math.max(0, Math.floor((now - +el.dataset.since) / 1000));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    el.textContent = h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}:${String(sec).padStart(2, "0")}`;
+    el.classList.toggle("late", s >= 300);
+  });
+}, 1000);
 
 async function assignRider(orderId, riderId) {
   const r = riders.get(riderId);
@@ -515,7 +629,8 @@ const loaders = {
   riders: async () => { await loadRiders(); renderRiders(); },
   hotels: () => lists.hotels.reset(filters.hotels()),
   foods: () => lists.foods.reset(filters.foods()),
-  users: () => lists.users.reset(filters.users())
+  users: () => lists.users.reset(filters.users()),
+  deleted: loadDeleted,
 };
 
 function setView(v) {
@@ -745,15 +860,69 @@ async function blockUser(id) {
   } catch (e) { console.error(e); toast("Could not update user"); }
 }
 
+
 async function delUser(id) {
   const u = users.get(id);
-  if (!u || !confirm(`Delete profile of ${u.name || u.email}?`)) return;
-  if (!await sensitive("This removes the user profile. Their login still exists, use Block to stop access.")) return;
+  if (!u) return;
+  if (!confirm(`Delete ${u.name || u.email}?\n\nThey will be blocked and their profile data removed. You must also delete their login in Firebase Authentication. We'll remind you.`)) return;
+  if (!await sensitive("This blocks the account and removes its profile data.")) return;
   try {
-    await deleteDoc(doc(db, "users", id));
-    toast("User profile deleted");
+    await setDoc(doc(db, "deletedAccounts", id), {
+      email: u.email || "", name: u.name || "", role: u.role || "user",
+      deletedAt: serverTimestamp(), deletedBy: session.user.email || ""
+    });
+    await updateDoc(doc(db, "users", id), { blocked: true, deleted: true, phone: "", place: "", address: "" });
+    if (u.role === "rider") await deleteDoc(doc(db, "riders", id)).catch(() => {});
+    showDeleted(u);
+    refreshDelBadge();
     loaders[view]();
-  } catch (e) { console.error(e); toast("Could not delete user"); }
+  } catch (e) { console.error(e); toast("Could not delete account"); }
+}
+
+function showDeleted(u) {
+  $("#delText").innerHTML = `<b>${esc(u.name || u.email)}</b> is now blocked and removed from Gozzo.<br><br>One step left: the login still exists, so <b>${esc(u.email)}</b> can't register again yet. Delete it in Firebase Console → Authentication → Users, then tap <b>Done</b> in the Deleted tab.`;
+  $("#delCopy").dataset.dcopy = u.email || "";
+  $("#delModal").classList.add("open");
+}
+
+async function copyEmail(email) {
+  try { await navigator.clipboard.writeText(email); toast("Email copied"); }
+  catch { toast("Could not copy"); }
+}
+
+async function refreshDelBadge() {
+  try {
+    const n = (await getCountFromServer(collection(db, "deletedAccounts"))).data().count;
+    const b = $("#delBadge");
+    b.hidden = !n;
+    b.textContent = n;
+  } catch (e) { console.error(e); }
+}
+
+async function loadDeleted() {
+  try {
+    const snap = await getDocs(query(collection(db, "deletedAccounts"), limit(200)));
+    const list = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.deletedAt?.seconds || 9e9) - (a.deletedAt?.seconds || 9e9));
+    $("#deletedList").innerHTML = list.length ? list.map(d => `
+<div class="u">
+  <div class="av">${esc((d.name || d.email || "?")[0].toUpperCase())}</div>
+  <div class="u-info"><b>${esc(d.name || "—")}</b><small>${esc(d.email)}</small><small>${esc(ROLE[d.role] || d.role)} · deleted ${esc(fmt(d.deletedAt) || "just now")} by ${esc(d.deletedBy || "admin")}</small></div>
+  <span class="pill warn">Login still exists</span>
+  <div class="acts"><button class="mini" data-dcopy="${esc(d.email)}">Copy email</button><button class="mini ok" data-ddone="${esc(d.id)}">Done</button></div>
+</div>`).join("") : '<div class="empty">Nothing waiting. All deleted accounts are fully removed.</div>';
+  } catch (e) { console.error(e); toast("Could not load deleted accounts"); }
+}
+
+async function doneDeleted(id) {
+  if (!confirm("Did you delete this email in Firebase Console → Authentication?\n\nOnly tap OK after it is removed there.")) return;
+  try {
+    await deleteDoc(doc(db, "deletedAccounts", id));
+    await deleteDoc(doc(db, "users", id));
+    toast("Fully deleted");
+    refreshDelBadge();
+    loaders.deleted();
+  } catch (e) { console.error(e); toast("Could not finish"); }
 }
 
 function renderModalOrders() {
@@ -787,6 +956,8 @@ document.addEventListener("click", async e => {
     document.querySelectorAll("[data-utab]").forEach(x => x.classList.toggle("on", x === b));
     return loaders.users();
   }
+  if ((b = t.closest("[data-dcopy]"))) return copyEmail(b.dataset.dcopy);
+  if ((b = t.closest("[data-ddone]"))) return doneDeleted(b.dataset.ddone);
   if ((b = t.closest("[data-rapp]"))) return toggleRider(b.dataset.rapp);
   if ((b = t.closest("[data-happ]"))) return toggleApprove(b.dataset.happ);
   if ((b = t.closest("[data-hedit]"))) return openHotel(hotels.get(b.dataset.hedit));
@@ -839,7 +1010,11 @@ let idle;
 let lastBump = 0;
 const bump = () => {
   clearTimeout(idle);
-  idle = setTimeout(async () => { await logout(); note("Signed out after 20 minutes of inactivity."); }, 20 * 60 * 1000);
+  idle = setTimeout(async () => {
+    if (ringTimer) return bump();   // an order is waiting, stay signed in
+    await logout();
+    note("Signed out after 20 minutes of inactivity.");
+  }, 20 * 60 * 1000);
 };
 ["click", "keydown", "touchstart", "mousemove"].forEach(ev => addEventListener(ev, () => {
   if (!$("#dash").hidden && Date.now() - lastBump > 5000) { lastBump = Date.now(); bump(); }
@@ -854,12 +1029,15 @@ onSession(async s => {
     $("#adminEmail").textContent = s.user.email;
     bump();
     await loadHotels();
+    refreshDelBadge();
     setView("dashboard");
   } else {
     clearTimeout(idle);
     lastAuth = 0;
     readyUnsub?.();
     readyUnsub = null;
+    stopRing();
+    liveOrders = [];
     hotels.clear();
     users.clear();
     riders.clear();

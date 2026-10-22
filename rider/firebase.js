@@ -1,1 +1,18 @@
-const _0x2abb7f=_0x10bd;function _0x10bd(_0xe7b17d,_0x58b89d){_0xe7b17d=_0xe7b17d-(-0x21e*-0x11+-0x7d4+0x1ab9*-0x1);const _0x592ba0=_0x3028();let _0x155a08=_0x592ba0[_0xe7b17d];return _0x155a08;}(function(_0x5ceac4,_0x2e5de1){const _0x4ef0b1=_0x10bd,_0x2ab7d6=_0x5ceac4();while(!![]){try{const _0x563dcd=parseInt(_0x4ef0b1(0x189))/(-0x2381*-0x1+-0x3bf*-0xa+-0x48f6)*(-parseInt(_0x4ef0b1(0x17a))/(-0x218a+-0xb3*-0x14+0x1390))+-parseInt(_0x4ef0b1(0x188))/(0x1*0x21b3+-0x9d0+0x4*-0x5f8)*(-parseInt(_0x4ef0b1(0x173))/(0x1542+-0x1*0x21fb+0xcbd))+-parseInt(_0x4ef0b1(0x178))/(0x841+-0x1*-0x1aab+-0x22e7*0x1)*(-parseInt(_0x4ef0b1(0x175))/(0x3*-0x3a1+-0x7*-0x481+-0x1a*0xcb))+-parseInt(_0x4ef0b1(0x180))/(-0xc32*-0x1+-0x11d3+0x4*0x16a)*(parseInt(_0x4ef0b1(0x17c))/(0xdd*0x26+0x72*-0x6+-0x1e1a))+-parseInt(_0x4ef0b1(0x186))/(0x1*0x156d+-0x1ac1+0x55d)+parseInt(_0x4ef0b1(0x171))/(-0x9d4*-0x1+0x223*0x5+0x1*-0x1479)+parseInt(_0x4ef0b1(0x174))/(-0x51*0x2f+0x509+-0x34b*-0x3);if(_0x563dcd===_0x2e5de1)break;else _0x2ab7d6['push'](_0x2ab7d6['shift']());}catch(_0x4e1060){_0x2ab7d6['push'](_0x2ab7d6['shift']());}}}(_0x3028,-0x2751a*-0x1+0x306dc*0x1+-0x3*0x1417f));function _0x3028(){const _0xf5dbe9=['torage.app','30eBEWwO','3273iIrIsl','1221690FUtMdg','5616032443','57388yhxgNf','1035188DgLklt','6rRCfFk','.firebases','gozzo-food','831445MRaZmm','fe11ca89c4','26BEDzCU','_KuKQZMSMT','64fNzQEL','ePMrm8DqwH','AIzaSyDQ3f','1:56160324','159418vyRhhd','ERFKVW89Q','.firebasea','pp.com','48fc06dc04','4301:web:e','1699110BetQjo'];_0x3028=function(){return _0xf5dbe9;};return _0x3028();}import{initializeApp}from'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';import{getAuth}from'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';import{getFirestore}from'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';const firebaseConfig={'apiKey':_0x2abb7f(0x17e)+_0x2abb7f(0x17b)+_0x2abb7f(0x17d)+_0x2abb7f(0x181),'authDomain':_0x2abb7f(0x177)+_0x2abb7f(0x182)+_0x2abb7f(0x183),'projectId':_0x2abb7f(0x177),'storageBucket':_0x2abb7f(0x177)+_0x2abb7f(0x176)+_0x2abb7f(0x187),'messagingSenderId':_0x2abb7f(0x172)+'01','appId':_0x2abb7f(0x17f)+_0x2abb7f(0x185)+_0x2abb7f(0x179)+_0x2abb7f(0x184)+'4'};export const app=initializeApp(firebaseConfig);export const auth=getAuth(app);export const db=getFirestore(app);
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+
+const APP_NAME = "rider";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDQ3f_KuKQZMSMTePMrm8DqwHERFKVW89Q",
+  authDomain: "gozzo-food.firebaseapp.com",
+  projectId: "gozzo-food",
+  storageBucket: "gozzo-food.firebasestorage.app",
+  messagingSenderId: "561603244301",
+  appId: "1:561603244301:web:efe11ca89c448fc06dc044"
+};
+
+export const app = initializeApp(firebaseConfig, APP_NAME);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
