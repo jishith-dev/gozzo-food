@@ -1,6 +1,6 @@
 import { db, SCRIPT_URL, SERVICE, PHONE, WHATSAPP } from "./firebase.js";
 import {
-  collection, doc, getDoc, getDocs, query, where, orderBy, limit, startAfter, addDoc, serverTimestamp
+  collection, doc, getDoc, getDocs, query, where, orderBy, limit, startAfter, addDoc, serverTimestamp, onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, ready, openAuth, logout, saveProfile } from "./auth.js";
 
@@ -22,26 +22,9 @@ function toast(msg) {
   toast.t = setTimeout(() => t.classList.remove("show"), 2600);
 }
 
-async function fetchPage(col, size, filters, cursors, p) {
-  
-  try {
-    const parts = [collection(db, col), ...filters.map(f => where(...f))];
-    if (!filters.length) parts.push(orderBy("name"));
-    if (cursors[p]) parts.push(startAfter(cursors[p]));
-    parts.push(limit(size + 1));
-    const snap = await getDocs(query(...parts));
-    const hasNext = snap.docs.length > size;
-    if (hasNext) cursors[p + 1] = snap.docs[size - 1];
-    return { items: snap.docs.slice(0, size).map(d => ({ id: d.id, ...d.data() })), hasNext };
-  } catch (e) {
-    console.error(e);
-    toast("Could not load data");
-    return { items: [], hasNext: false };
-  }
-}
-
 function makeList({ col, size, grid, pagerEl, anchor, render, emptyText }) {
-  const s = { filters: [], cursors: [null], page: 0, items: [], hasNext: false };
+  const s = { filters: [], cursors: [null], page: 0, items: [], hasNext: false, loaded: false };
+  let unsub = null;
   const skeleton = Array(Math.min(size, 6)).fill('<div class="sk"><div class="media"></div><div class="body"><i></i><i></i></div></div>').join("");
   const draw = () => {
     grid.innerHTML = s.items.length ? s.items.map(render).join("") : `<div class="empty"><b>🍽️</b>${emptyText}</div>`;
@@ -49,12 +32,27 @@ function makeList({ col, size, grid, pagerEl, anchor, render, emptyText }) {
       ? `<button data-d="-1" ${s.page ? "" : "disabled"} aria-label="Previous">‹</button><span>Page ${s.page + 1}</span><button data-d="1" ${s.hasNext ? "" : "disabled"} aria-label="Next">›</button>`
       : "";
   };
-  const load = async () => {
+  const load = () => {
+    unsub?.();
+    s.loaded = false;
     grid.innerHTML = skeleton;
-    const r = await fetchPage(col, size, s.filters, s.cursors, s.page);
-    s.items = r.items;
-    s.hasNext = r.hasNext;
-    draw();
+    const parts = [collection(db, col), ...s.filters.map(f => where(...f))];
+    if (!s.filters.length) parts.push(orderBy("name"));
+    if (s.cursors[s.page]) parts.push(startAfter(s.cursors[s.page]));
+    parts.push(limit(size + 1));
+    unsub = onSnapshot(query(...parts), snap => {
+      s.hasNext = snap.docs.length > size;
+      if (s.hasNext) s.cursors[s.page + 1] = snap.docs[size - 1];
+      s.items = snap.docs.slice(0, size).map(d => ({ id: d.id, ...d.data() }));
+      if (!s.items.length && s.page > 0) { s.page--; return load(); }
+      s.loaded = true;
+      draw();
+    }, e => {
+      console.error(e);
+      toast("Could not load data");
+      s.items = []; s.hasNext = false; s.loaded = true;
+      draw();
+    });
   };
   pagerEl.addEventListener("click", e => {
     const b = e.target.closest("button");
@@ -65,9 +63,9 @@ function makeList({ col, size, grid, pagerEl, anchor, render, emptyText }) {
   });
   return {
     items: () => s.items,
-    redraw: draw,
+    redraw: () => { if (s.loaded) draw(); },
     load,
-    reset(filters) { s.filters = filters; s.cursors = [null]; s.page = 0; return load(); }
+    reset(filters) { s.filters = filters; s.cursors = [null]; s.page = 0; load(); }
   };
 }
 
@@ -119,7 +117,11 @@ let closedIds = new Set();
 const loadClosed = () => getDocs(query(collection(db, "hotels"), where("approved", "==", true), where("isOpen", "==", false)))
   .then(s => { closedIds = new Set(s.docs.map(d => d.id)); })
   .catch(() => {});
-  
+
+onSnapshot(query(collection(db, "hotels"), where("approved", "==", true), where("isOpen", "==", false)), s => {
+  closedIds = new Set(s.docs.map(d => d.id));
+  foodList.redraw();
+}, e => console.error(e));
   
 const searchInput = $("#searchInput");
 const searchClear = $("#searchClear");
@@ -135,8 +137,10 @@ let searchVersion = 0;
 
 const normalize = value => String(value ?? "").toLowerCase().trim();
 
+let searchAt = 0;
 async function getSearchData() {
-  if (searchCache) return searchCache;
+  if (searchCache && Date.now() - searchAt < 30000) return searchCache;
+  
   if (searchRequest) return searchRequest;
 
   searchRequest = Promise.all([
@@ -149,6 +153,7 @@ async function getSearchData() {
       where("hotelApproved", "==", true)
     ))
   ]).then(([hotelsSnap, foodsSnap]) => {
+    searchAt = Date.now();
     searchCache = {
       hotels: hotelsSnap.docs.map(d => ({ id: d.id, ...d.data() })),
       foods: foodsSnap.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -337,7 +342,9 @@ if (closedIds.has(cart.hotelId)) return toast(`${cart.hotelName} is closed right
     : "Ordering as guest. Sign in to save your details for next time.";
   $("#coSummary").innerHTML = cartList().map(i => `<div><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></div>`).join("")
     + `<div class="t"><span>${esc(cart.hotelName)}</span><strong>${inr(cartTotal())}</strong></div>`;
-  geoReset();
+  geo.confirmed = false;
+$("#geoWarn").hidden = true;
+renderGeo();
   $("#coForm").hidden = false;
   $("#coDone").hidden = true;
   $("#coOverlay").classList.add("open");
@@ -590,7 +597,31 @@ renderCart();
 hotelList.reset([["approved", "==", true]]);
 applyFilters();
 
-ready.then(() => {
+function areaPopup() {
+  return new Promise(res => {
+    const d = document.createElement("div");
+    d.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px";
+    d.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:360px;width:100%;padding:22px;text-align:center">
+      <h3 style="margin:0 0 8px">You're outside our delivery area</h3>
+      <p style="margin:0 0 16px;color:#555;line-height:1.5">You're about ${geo.km.toFixed(0)} km from ${esc(SERVICE.name)}. We deliver only within ${SERVICE.radiusKm} km, so we may not be able to deliver to you.</p>
+      <button style="width:100%;padding:12px;border:0;border-radius:10px;background:#1d8c52;color:#fff;font-weight:600;font-size:15px">Continue anyway</button>
+    </div>`;
+    d.querySelector("button").onclick = () => { d.remove(); res(); };
+    document.body.appendChild(d);
+  });
+}
+
+async function checkArea() {
+  await locate();
+  if (geo.status === "out" && !sessionStorage.getItem("gozzo_area_seen")) {
+    sessionStorage.setItem("gozzo_area_seen", "1");
+    await areaPopup();
+  }
+}
+const areaDone = checkArea();
+
+ready.then(async () => {
+  await areaDone;
   if (!session.user && !session.guest && !sessionStorage.getItem("gozzo_seen")) {
     setTimeout(() => { sessionStorage.setItem("gozzo_seen", "1"); openAuth(); }, 1500);
   }

@@ -1,0 +1,9 @@
+1.
+product visibility bug. 
+
+cause:
+H is set once from s.hotel (loaded in partner/auth.js) and never updated by a listener. The only changes to H are Object.assign(H, d) in saveProfile and H.isOpen = v. So if the partner logged in while approved was false, then you approved the hotel, H.approved stays false until they reload or log in again. Every food added in that window gets hotelApproved: false.
+
+status: fixed
+
+2.

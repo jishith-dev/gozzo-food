@@ -1,6 +1,6 @@
 import { db } from "./firebase.js";
 import {
-  collection, doc, addDoc, updateDoc, deleteDoc, getDocs, onSnapshot, query, where, limit, startAfter, writeBatch, serverTimestamp, runTransaction
+  collection, doc, addDoc, updateDoc, deleteDoc, getDocs, onSnapshot, query, where, limit, startAfter, writeBatch, serverTimestamp, runTransaction, getDoc
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, logout } from "./auth.js";
 
@@ -64,6 +64,7 @@ function stopRing() {
 /* ---------- State ---------- */
 let H = null;
 let unsub = null;
+let unsubHotel = null;
 let active = [];
 let history = [];
 let otab = "active";
@@ -152,6 +153,13 @@ function showDash() {
   fillProfile();
   setView("orders");
   listenActive();
+  unsubHotel?.();
+unsubHotel = onSnapshot(doc(db, "hotels", H.id), s => {
+  if (!s.exists()) return;
+  Object.assign(H, s.data());
+  renderTop();
+  if (!$("#vProfile").contains(document.activeElement)) fillProfile();
+}, e => console.error(e));
   menu.reset();
 }
 
@@ -159,6 +167,8 @@ function showLanding() {
   stopRing();
   unsub?.();
   unsub = null;
+  unsubHotel?.();
+unsubHotel = null;
   active = [];
   history = [];
   H = null;
@@ -440,8 +450,12 @@ async function saveFood() {
   btn.classList.add("loading");
   btn.disabled = true;
   try {
-    if (editing) await updateDoc(doc(db, "foods", editing.id), data);
-    else await addDoc(collection(db, "foods"), { ...data, hotelId: H.id, hotelName: H.name, hotelApproved: H.approved === true, createdAt: serverTimestamp() });
+    if (editing) await updateDoc(doc(db, "foods", editing.id), { ...data, hotelName: H.name });
+    else {
+  const hs = await getDoc(doc(db, "hotels", H.id));
+  H.approved = hs.data()?.approved === true;
+  await addDoc(collection(db, "foods"), { ...data, hotelId: H.id, hotelName: H.name, hotelApproved: H.approved, createdAt: serverTimestamp() });
+}
     closeFood();
     toast(editing ? "Item updated" : "Item added");
     await menu.load();
@@ -460,9 +474,10 @@ async function saveProfile() {
   const btn = $("#saveProfile");
   btn.classList.add("loading");
   btn.disabled = true;
-  try {
+      try {
+    const oldName = H.name;
     await updateDoc(doc(db, "hotels", H.id), d);
-    if (d.name !== H.name) {
+    if (d.name !== oldName) {
       const snap = await getDocs(query(collection(db, "foods"), where("hotelId", "==", H.id)));
       for (let i = 0; i < snap.docs.length; i += 400) {
         const b = writeBatch(db);
