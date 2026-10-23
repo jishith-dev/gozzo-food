@@ -12,7 +12,7 @@ const HOTEL_PAGE = 6;
 const FOOD_PAGE = 12;
 const CATS = [["All", "all.svg"], ["Biryani", "biryani.svg"], ["Meals", "meals.svg"], ["North Indian", "northindian.svg"], ["South Indian", "dosa.svg"], ["Chinese", "chinese_food.svg"], ["Pizza", "pizza.svg"], ["Burger", "burger.svg"], ["Sandwich", "sandwich.svg"], ["Rolls & Wraps", "roll.svg"], ["Chicken", "chicken.svg"], ["Seafood", "seafood.svg"], ["Snacks", "snack.svg"], ["Bakery", "bakery.svg"], ["Desserts", "dessert.svg"], ["Ice Cream", "icecream.svg"], ["Juices", "juice.svg"], ["Drinks", "drinks.svg"]];
 
-const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo">${o.emoji || "🍽️"}</span>`;
+const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo">${o.emoji || '<img class="ico-thumbnail" src="/assets/icons/dining.svg" alt="food image">'}</span>`;
 
 function toast(msg) {
   const t = $("#toast");
@@ -27,7 +27,7 @@ function makeList({ col, size, grid, pagerEl, anchor, render, emptyText }) {
   let unsub = null;
   const skeleton = Array(Math.min(size, 6)).fill('<div class="sk"><div class="media"></div><div class="body"><i></i><i></i></div></div>').join("");
   const draw = () => {
-    grid.innerHTML = s.items.length ? s.items.map(render).join("") : `<div class="empty"><b>🍽️</b>${emptyText}</div>`;
+    grid.innerHTML = s.items.length ? s.items.map(render).join("") : `<div class="empty"><b><img class="ico" src="/assets/icons/dining.svg" alt="meals"></b>${emptyText}</div>`;
     pagerEl.innerHTML = s.page || s.hasNext
       ? `<button data-d="-1" ${s.page ? "" : "disabled"} aria-label="Previous">‹</button><span>Page ${s.page + 1}</span><button data-d="1" ${s.hasNext ? "" : "disabled"} aria-label="Next">›</button>`
       : "";
@@ -122,7 +122,7 @@ onSnapshot(query(collection(db, "hotels"), where("approved", "==", true), where(
   closedIds = new Set(s.docs.map(d => d.id));
   foodList.redraw();
 }, e => console.error(e));
-  
+
 const searchInput = $("#searchInput");
 const searchClear = $("#searchClear");
 const searchHint = $("#searchHint");
@@ -140,7 +140,7 @@ const normalize = value => String(value ?? "").toLowerCase().trim();
 let searchAt = 0;
 async function getSearchData() {
   if (searchCache && Date.now() - searchAt < 30000) return searchCache;
-  
+
   if (searchRequest) return searchRequest;
 
   searchRequest = Promise.all([
@@ -261,7 +261,7 @@ searchInput.addEventListener("keydown", e => {
     runSearch();
   }
 });
-  
+
 function applyFilters() {
   const f = [["hotelApproved", "==", true]];
   if (filt.hotel) f.push(["hotelId", "==", filt.hotel]);
@@ -298,10 +298,118 @@ function change(id, d) {
   persist();
   foodList.redraw();
   renderCart(d > 0);
+  if (cart.hotelId && deliveryQuote.hotelId !== cart.hotelId) refreshQuote();
 }
 
 const cartList = () => Object.values(cart.items);
 const cartTotal = () => cartList().reduce((a, i) => a + i.price * i.qty, 0);
+
+
+const DELIVERY_FALLBACK = 19;   // used only when distance is unknown
+const OVER_RANGE_CHARGE = 35;   // used when distance is more than 10 km
+const TIERS = [[1, 0], [3, 10], [6, 19], [10, 25]]; // [max km, charge]
+const chargeFor = km => (TIERS.find(([max]) => km <= max) || [])[1] ?? OVER_RANGE_CHARGE;
+
+let deliveryQuote = {
+  hotelId: null,
+  charge: DELIVERY_FALLBACK,
+  distanceKm: null
+};
+
+function getCoordinates(data) {
+  // Supports common coordinate fields used in Firestore.
+  const candidates = [
+    data,
+    data?.location,
+    data?.coordinates,
+    data?.geo,
+    data?.position
+  ];
+
+  for (const p of candidates) {
+    if (!p) continue;
+
+    const lat = Number(p.lat ?? p.latitude);
+    const lng = Number(p.lng ?? p.lon ?? p.longitude);
+
+    if (
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      lat >= -90 && lat <= 90 &&
+      lng >= -180 && lng <= 180 &&
+      (p.lat != null || p.latitude != null) &&
+      (p.lng != null || p.lon != null || p.longitude != null)
+    ) {
+      return { lat, lng };
+    }
+  }
+
+  return null;
+}
+
+async function calculateDeliveryQuote() {
+  const quote = {
+    hotelId: cart.hotelId,
+    charge: DELIVERY_FALLBACK,
+    distanceKm: null
+  };
+
+  if (!cart.hotelId) return quote;
+
+  try {
+    const snap = await getDoc(doc(db, "hotels", cart.hotelId));
+    if (!snap.exists()) return quote;
+
+    const hotel = snap.data();
+    const hotelCoords = getCoordinates(hotel);
+
+    if (
+      !hotelCoords ||
+      !Number.isFinite(geo.lat) ||
+      !Number.isFinite(geo.lng)
+    ) {
+      return quote;
+    }
+
+    const km = distKm(
+      hotelCoords.lat,
+      hotelCoords.lng,
+      geo.lat,
+      geo.lng
+    );
+
+    quote.distanceKm = +km.toFixed(2);
+    quote.charge = chargeFor(km);
+
+    return quote;
+  } catch (e) {
+    console.error("Delivery charge calculation failed:", e);
+    return quote;
+  }
+}
+
+// Draws the order summary box in the checkout popup
+function renderSummary() {
+  const subtotal = cartTotal();
+  const q = deliveryQuote;
+  const known = q.distanceKm !== null;
+  $("#coSummary").innerHTML =
+    cartList().map(i =>
+      `<div><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></div>`
+    ).join("")
+    + `<div><span>Item subtotal</span><span>${inr(subtotal)}</span></div>`
+    + `<div><span>Delivery charge${known ? ` (${q.distanceKm} km)` : " (to be confirmed on call)"}</span><span>${q.charge === 0 ? "FREE" : inr(q.charge)}</span></div>`
+    + `<div class="t"><span>Total · ${esc(cart.hotelName)}</span><strong>${inr(subtotal + q.charge)}</strong></div>`;
+}
+
+// Gets location (if needed), recalculates delivery charge, redraws summary
+async function refreshQuote(forceLocate = false) {
+  if (forceLocate || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lng)) await locate();
+  deliveryQuote = await calculateDeliveryQuote();
+  renderSummary();
+  renderCart();
+}
+
 
 function renderCart(pop) {
   const list = cartList();
@@ -312,65 +420,112 @@ function renderCart(pop) {
   if (pop) { c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); }
   $("#cartHotel").textContent = cart.hotelName;
   $("#drawerFoot").hidden = !list.length;
-  $("#cartTotal").textContent = inr(cartTotal());
+const q = deliveryQuote;
+$("#cartDelLabel").textContent = q.distanceKm !== null ? `Delivery charge (${q.distanceKm} km)` : "Delivery charge (approx.)";
+$("#cartDel").textContent = q.charge === 0 ? "FREE" : inr(q.charge);
+$("#cartTotal").textContent = inr(cartTotal() + q.charge);
   $("#drawerBody").innerHTML = list.length ? list.map(i => `
     <div class="ci">
       <div class="th">${media(i)}</div>
       <div class="info"><b>${esc(i.name)}</b><span>${inr(i.price)} × ${i.qty} = ${inr(i.price * i.qty)}</span></div>
       ${stepper(i.id, i.qty)}
-    </div>`).join("") : '<div class="cart-empty"><b>🛒</b>Your cart is empty.<br>Add something tasty!</div>';
+    </div>`).join("") : '<div class="cart-empty"><b><img class="ico" src="/assets/icons/cart.svg" alt="cart"></b>Your cart is empty.<br>Add something tasty!</div>';
 }
 
-const openCart = () => { $("#overlay").classList.add("open"); $("#drawer").classList.add("open"); };
+const openCart = () => {
+  $("#overlay").classList.add("open");
+  $("#drawer").classList.add("open");
+  if (cartList().length) refreshQuote();
+};
 const closeCart = () => { $("#overlay").classList.remove("open"); $("#drawer").classList.remove("open"); };
 
+const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
+
 async function checkout() {
-await loadClosed();
-if (closedIds.has(cart.hotelId)) return toast(`${cart.hotelName} is closed right now`);
-  closeCart();
-  if (!session.user && !session.guest) {
-    if (!await openAuth()) return;
+  const btn = $("#checkoutBtn");
+  if (btn.disabled) return;
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.classList.add("loading");
+  btn.textContent = "Getting location…";
+  try {
+    await loadClosed();
+    if (closedIds.has(cart.hotelId)) return toast(`${cart.hotelName} is closed right now`);
+
+    if (!session.user && !session.guest) {
+      closeCart();
+      if (!await openAuth()) return;
+      toast("Getting your location…");
+    }
+
+    const p = session.user ? session.profile || {} : {};
+    $("#cName").value = p.name || "";
+    $("#cPhone").value = p.phone || "";
+    $("#cPlace").value = p.place || "";
+    $("#cAddress").value = p.address || "";
+    $("#cNote").value = "";
+    $("#coHint").textContent = session.user
+      ? (p.phone && p.address ? "Your saved details are filled in. Edit if needed." : "Fill this once. We'll remember it for next time.")
+      : "Ordering as guest. Sign in to save your details for next time.";
+
+    await withTimeout(refreshQuote(), 6000);
+    renderSummary();
+
+    geo.confirmed = false;
+    $("#geoWarn").hidden = true;
+    renderGeo();
+    $("#coForm").hidden = false;
+    $("#coDone").hidden = true;
+    closeCart();
+    $("#coOverlay").classList.add("open");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("loading");
+    btn.textContent = label;
   }
-  const p = session.user ? session.profile || {} : {};
-  $("#cName").value = p.name || "";
-  $("#cPhone").value = p.phone || "";
-  $("#cPlace").value = p.place || "";
-  $("#cAddress").value = p.address || "";
-  $("#cNote").value = "";
-  $("#coHint").textContent = session.user
-    ? (p.phone && p.address ? "Your saved details are filled in. Edit if needed." : "Fill this once. We'll remember it for next time.")
-    : "Ordering as guest. Sign in to save your details for next time.";
-  $("#coSummary").innerHTML = cartList().map(i => `<div><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></div>`).join("")
-    + `<div class="t"><span>${esc(cart.hotelName)}</span><strong>${inr(cartTotal())}</strong></div>`;
-  geo.confirmed = false;
-$("#geoWarn").hidden = true;
-renderGeo();
-  $("#coForm").hidden = false;
-  $("#coDone").hidden = true;
-  $("#coOverlay").classList.add("open");
 }
 
+// Button lock wrapper: prevents double taps from placing two orders
 async function placeOrder() {
-await loadClosed();
-if (closedIds.has(cart.hotelId)) return toast(`${cart.hotelName} is closed right now`);
+  const btn = $("#placeBtn");
+  if (btn.disabled) return;
+  btn.classList.add("loading");
+  btn.disabled = true;
+  try { await placeOrderInner(); }
+  finally {
+    btn.classList.remove("loading");
+    btn.disabled = false;
+  }
+}
+
+async function placeOrderInner() {
+  await loadClosed();
+  if (closedIds.has(cart.hotelId)) return toast(`${cart.hotelName} is closed right now`);
   const v = id => $(id).value.trim();
   const d = { name: v("#cName"), phone: v("#cPhone"), place: v("#cPlace"), address: v("#cAddress"), note: v("#cNote") };
   if (!d.name || !d.place || !d.address) return toast("Please fill name, place and address");
   if (!/^\+?[\d\s-]{10,15}$/.test(d.phone)) return toast("Enter a valid phone number");
   const list = cartList();
   if (!list.length) return toast("Your cart is empty");
-  const total = cartTotal();
-  const btn = $("#placeBtn");
-  btn.classList.add("loading");
-  btn.disabled = true;
+
   if (geo.status === "idle") await locate();
   if (geo.status === "out" && !geo.confirmed) {
     $("#geoWarnText").textContent = `You're about ${geo.km.toFixed(0)} km from ${SERVICE.name}. We deliver only within ${SERVICE.radiusKm} km, so we may not be able to deliver to your place. Do you still want to continue?`;
     $("#geoWarn").hidden = false;
-    btn.classList.remove("loading");
-    btn.disabled = false;
     return;
   }
+
+  // Calculate delivery charge AFTER location is final.
+  // If it changed from what the customer saw, show the new one and ask them to confirm.
+  const shown = deliveryQuote.charge;
+  deliveryQuote = await calculateDeliveryQuote();
+  if (deliveryQuote.charge !== shown) {
+    renderSummary();
+    return toast("Delivery charge updated. Please review and confirm");
+  }
+
+  const subtotal = cartTotal();
+  const total = subtotal + deliveryQuote.charge;
   const km = geo.km == null ? null : +geo.km.toFixed(1);
   try {
     const ref = await addDoc(collection(db, "orders"), {
@@ -381,9 +536,14 @@ if (closedIds.has(cart.hotelId)) return toast(`${cart.hotelName} is closed right
       userType: session.user ? "user" : "guest",
       hotelId: cart.hotelId,
       hotelName: cart.hotelName,
+
       items: list.map(({ id, name, price, qty }) => ({ id, name, price, qty })),
+      subtotal,
+      deliveryCharge: deliveryQuote.charge,
+      deliveryDistanceKm: deliveryQuote.distanceKm,
       total,
       status: "placed",
+
       location: { status: geo.status, distanceKm: km, lat: geo.lat, lng: geo.lng, confirmed: geo.confirmed },
       createdAt: serverTimestamp()
     });
@@ -402,8 +562,13 @@ if (closedIds.has(cart.hotelId)) return toast(`${cart.hotelName} is closed right
         payment: "COD",
         hotel: cart.hotelName,
         userType: session.user ? "user" : "guest",
+
         items: list.map(i => `${i.name} × ${i.qty} (${inr(i.price * i.qty)})`).join(" | "),
+        subtotal: inr(subtotal),
+        deliveryCharge: deliveryQuote.charge,
+        deliveryDistanceKm: deliveryQuote.distanceKm,
         total: inr(total),
+
         locationStatus: geo.status === "out" ? `Outside area (${km} km)` : geo.status === "in" ? `In area (${km} km)` : "Unknown",
         mapLink: geo.lat == null ? "" : `https://maps.google.com/?q=${geo.lat},${geo.lng}`,
         timestamp: new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })
@@ -422,8 +587,6 @@ if (closedIds.has(cart.hotelId)) return toast(`${cart.hotelName} is closed right
     console.error(e);
     toast("Could not place order. Please try again");
   }
-  btn.classList.remove("loading");
-  btn.disabled = false;
 }
 
 const geo = { status: "idle", km: null, lat: null, lng: null, confirmed: false };
@@ -436,8 +599,8 @@ const distKm = (a, b, c, d) => {
 function renderGeo() {
   const m = {
     idle: `Delivery area: within ${SERVICE.radiusKm} km of ${SERVICE.name}.`,
-    in: `<img class="ico" src="../assets/icons/done.svg" alt="done" > You're ${geo.km?.toFixed(0)} km away. We deliver to your location.`,
-    out: `<img class="ico" src="../assets/icons/warning.svg" alt="warning" > You're ${geo.km?.toFixed(0)} km away, outside our ${SERVICE.radiusKm} km area.`,
+    in: `<img class="ico" src="/assets/icons/done.svg" alt="done" > You're ${geo.km?.toFixed(0)} km away. We deliver to your location.`,
+    out: `<img class="ico" src="/assets/icons/warning.svg" alt="warning" > You're ${geo.km?.toFixed(0)} km away, outside our ${SERVICE.radiusKm} km area.`,
     denied: "Location not available. We'll confirm your area by phone."
   };
   $("#geoText").innerHTML = m[geo.status];
@@ -507,7 +670,7 @@ async function loadTrack() {
   orders.sort((a, b) => (b.createdAt?.seconds || 9e9) - (a.createdAt?.seconds || 9e9));
   body.innerHTML = orders.length
     ? orders.map(trackCard).join("") + (session.user ? "" : '<p class="sub">Showing guest orders from this device. Sign in to keep all your orders in one place.</p>')
-    : `<div class="empty-t"><b><img class="ico-md" src="../assets/icons/box.svg" alt="box"></b>No orders yet.${session.user ? "" : "<br>Orders you place as a guest on this device appear here."}</div>`;
+    : `<div class="empty-t"><b><img class="ico-lg" src="/assets/icons/box.svg" alt="box"></b>No orders yet.${session.user ? "" : "<br>Orders you place as a guest on this device appear here."}</div>`;
 }
 
 function openTrack() {
@@ -584,7 +747,7 @@ $("#footPhone").textContent = "+" + PHONE.replace(/^(\d{2})(\d{5})(\d{5})$/, "$1
 $("#fabWa").href = $("#footWa").href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent("Hi Gozzo, I need help with my order");
 $("#year").textContent = "© " + new Date().getFullYear() + " Gozzo. All rights reserved.";
 
-$("#geoBtn").addEventListener("click", async () => { $("#geoWarn").hidden = true; await locate(); });
+$("#geoBtn").addEventListener("click", async () => { $("#geoWarn").hidden = true; await refreshQuote(true); });
 $("#geoCancel").addEventListener("click", () => { $("#geoWarn").hidden = true; });
 $("#geoGo").addEventListener("click", () => { geo.confirmed = true; $("#geoWarn").hidden = true; placeOrder(); });
 $("#trRefresh").addEventListener("click", loadTrack);

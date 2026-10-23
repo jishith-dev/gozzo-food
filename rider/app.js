@@ -118,6 +118,9 @@ function orderCard(o, withActions) {
   const acts = !withActions ? "" : o.status === "ready"
     ? `<div class="o-acts"><button class="btn btn-ghost sm" data-cancel="${esc(o.id)}">Cancel</button><button class="btn btn-green sm" data-pick="${esc(o.id)}">Picked up</button></div>`
     : `<div class="o-acts"><button class="btn btn-ghost sm" data-cancel="${esc(o.id)}">Cancel</button><button class="btn btn-green sm" data-done="${esc(o.id)}">Mark delivered</button></div>`;
+    const del = o.deliveryCharge;
+    const sub = o.subtotal ?? o.total;
+    
   return `
 <article class="order ${esc(o.status)}">
   <div class="o-head"><b>#${esc(o.id.slice(0, 6).toUpperCase())}</b><span class="pill ${esc(o.status)}">${LABEL[o.status] || esc(o.status)}</span></div>
@@ -129,6 +132,7 @@ function orderCard(o, withActions) {
   ${o.note ? `<p class="o-note">Note: ${esc(o.note)}</p>` : ""}
   ${o.riderNote ? `<p class="o-note">Reason: ${esc(o.riderNote)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
+  ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>` : ""}
   <div class="cash"><span>${o.status === "delivered" ? "Cash collected" : "Collect cash"}</span><strong>${inr(o.total)}</strong></div>
   ${acts}
 </article>`;

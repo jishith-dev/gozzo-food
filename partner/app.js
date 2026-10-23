@@ -271,6 +271,10 @@ function orderCard(o) {
       : `<button class="btn btn-green sm" data-set="${o.id}" data-to="${nx[0]}">${nx[1]}</button>`)
     : "";
   const acts = nx ? `<div class="o-acts">${extra}${main}</div>` : note;
+  const del = o.deliveryCharge;
+  const sub = o.subtotal ?? o.total;
+  
+  
 
   return `
 <article class="order ${o.status}">
@@ -281,6 +285,7 @@ function orderCard(o) {
   ${flag}
   ${o.note ? `<p class="o-note"><img class="ico" src="../assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
+  ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>` : ""}
   <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
   ${acts}
 </article>`;

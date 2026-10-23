@@ -311,3 +311,4 @@ button.stat:hover{transform:translateY(-3px);box-shadow:var(--sh-md)}
 
 .wait{margin-left:8px;padding:2px 8px;border-radius:99px;background:#fff;color:var(--g);font-variant-numeric:tabular-nums}
 .wait.late{background:var(--red);color:#fff}
+.o-bill{display:flex;justify-content:space-between;font-size:13px;color:#666;padding:2px 0}

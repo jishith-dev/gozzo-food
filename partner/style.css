@@ -222,3 +222,4 @@ form{display:flex;flex-direction:column;gap:14px}
 
 .pill.ready{background:#fff4e0;color:#b06f00}
 .pill.out_for_delivery{background:#e6f0ff;color:#2a5fc4}
+.o-bill{display:flex;justify-content:space-between;font-size:13px;color:#666;padding:2px 0}

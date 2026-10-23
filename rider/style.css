@@ -223,3 +223,4 @@ select:focus{border-color:var(--g);background:var(--white)}
 .chip .ico{width:26px;height:26px}
 .ico-sm{width:16px;height:16px;vertical-align:-.25em}
 .ico-lg{width:48px;height:48px;display:block;margin:0 auto 10px}
+.o-bill{display:flex;justify-content:space-between;font-size:13px;color:#666;padding:2px 0}

@@ -161,7 +161,7 @@ function makeList({ col, size, grid, pagerEl, render, empty, order, sort, search
   const sk = Array(4).fill('<div class="sk"><div class="media"></div><div class="body"><i></i><i></i></div></div>').join("");
 
   const draw = () => {
-    grid.innerHTML = s.items.length ? s.items.map(render).join("") : `<div class="empty"><b>🗂️</b>${empty}</div>`;
+    grid.innerHTML = s.items.length ? s.items.map(render).join("") : `<div class="empty"><b><img class="ico" src="../assets/icons/folder.svg" alt="Empty"></b>${empty}</div>`;
     pagerEl.innerHTML = s.page || s.hasNext
       ? `<button data-d="-1" ${s.page ? "" : "disabled"}>‹</button><span>Page ${s.page + 1}</span><button data-d="1" ${s.hasNext ? "" : "disabled"}>›</button>`
       : "";
@@ -327,6 +327,9 @@ function orderCard(o) {
   const loc = o.location || {};
   const flag = loc.status === "out" ? `<p class="flag"><img class="ico" src="../assets/icons/warning.svg" alt="Warning">Outside delivery area · ${esc(loc.distanceKm)} km</p>` : loc.status === "denied" ? '<p class="flag soft">Location not shared</p>' : "";
   const map = loc.lat != null ? `<a href="https://maps.google.com/?q=${loc.lat},${loc.lng}" target="_blank" rel="noopener">Open map</a>` : "";
+  const del = o.deliveryCharge;
+  const sub = o.subtotal ?? o.total;
+  
   return `
 <article class="order ${esc(o.status)}">
   <div class="o-head"><b>#${esc(o.id.slice(0, 6).toUpperCase())}</b>
@@ -336,9 +339,10 @@ function orderCard(o) {
   <div class="o-cust"><strong>${esc(o.name)}</strong><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
   <p class="o-addr">${esc(o.address)}, ${esc(o.place)} ${map}</p>
   ${flag}
-  ${o.note ? `<p class="o-note">📝 ${esc(o.note)}</p>` : ""}
+  ${o.note ? `<p class="o-note"><img class="ico" src="../assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   ${timeline(o)}
+  ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>` : ""}
   <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
   ${riderBlock(o)}
   <div class="o-acts"><button class="btn btn-ghost sm" data-odel="${esc(o.id)}">Delete order</button></div>
@@ -730,6 +734,8 @@ function openHotel(h) {
   $("#hName").value = h?.name || "";
   $("#hCuisine").value = h?.cuisine || "";
   $("#hArea").value = h?.area || "";
+  $("#hLat").value = h?.lat ?? h?.location?.lat ?? "";
+  $("#hLng").value = h?.lng ?? h?.location?.lng ?? "";
   $("#hPhone").value = h?.phone || "";
   $("#hTime").value = h?.deliveryTime || "30–40 min";
   $("#hRating").value = h?.rating ?? "";
@@ -742,8 +748,14 @@ function openHotel(h) {
 
 async function saveHotel() {
   const r = parseFloat($("#hRating").value);
+    const latV = $("#hLat").value.trim(), lngV = $("#hLng").value.trim();
+  const lat = latV === "" ? null : Number(latV);
+  const lng = lngV === "" ? null : Number(lngV);
+  if ((lat === null) !== (lng === null)) return toast("Enter both latitude and longitude");
+  if (lat !== null && (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)) return toast("Invalid latitude or longitude");
   const d = {
     name: $("#hName").value.trim(), cuisine: $("#hCuisine").value.trim(), area: $("#hArea").value.trim(),
+     lat, lng,
     phone: $("#hPhone").value.trim(), deliveryTime: $("#hTime").value.trim(),
     rating: isNaN(r) ? null : r, ownerUid: $("#hOwner").value.trim(),
     approved: $("#hApproved").checked, isOpen: $("#hOpen").checked, imageUrl: hotelPic.get()
@@ -926,7 +938,7 @@ async function doneDeleted(id) {
 }
 
 function renderModalOrders() {
-  $("#omBody").innerHTML = modalOrders.length ? modalOrders.map(orderCard).join("") : '<div class="empty"><b>📦</b>No orders</div>';
+  $("#omBody").innerHTML = modalOrders.length ? modalOrders.map(orderCard).join("") : '<div class="empty"><b><img class="ico" src="../assets/icons/box.svg" alt="Orders"></b>No orders</div>';
 }
 
 async function showUserOrders(id) {
