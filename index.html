@@ -171,17 +171,25 @@
       <a href="#how">How it works</a>
     </div>
     <div>
-      <h4>Partner</h4>
+      <h4>Partner with us</h4>
       <a href="partner/index.html">Register your hotel</a>
+      <a href="rider/index.html">Deliver with Gozzo</a>
     </div>
     <div>
-      <h4>Contact</h4>
+      <h4>Need help?</h4>
+      <p class="foot-help">Problem with an order? Call or WhatsApp us and we'll sort it out.</p>
       <a id="footPhone" href="#">Call us</a>
       <a id="footWa" href="#" target="_blank" rel="noopener">WhatsApp</a>
       <span>Chakkarakkal, Kannur, Kerala</span>
     </div>
   </div>
-  <div class="foot-bottom"><span id="year"></span><span>Cash on delivery available</span></div>
+  <div class="foot-bottom">
+    <span>&copy; <span id="year"></span> Gozzo. Cash on delivery available</span>
+    <nav class="foot-legal">
+      <a href="terms.html">Terms &amp; Conditions</a>
+      <a href="privacy.html">Privacy Policy</a>
+    </nav>
+  </div>
 </footer>
 
 <div class="fab">
@@ -226,6 +234,14 @@
         <div class="field" id="aNameField" hidden><label for="aName">Full name</label><input id="aName" type="text" autocomplete="name"></div>
         <div class="field"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email"></div>
         <div class="field"><label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password"></div>
+        
+<p class="sub" id="authTerms" hidden>
+  By creating an account, you agree to our
+  <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>
+  and
+  <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.
+</p>
+
         <p class="msg" id="authMsg"></p>
         <button class="btn btn-green block" id="authSubmit" type="submit">Log in</button>
         <button class="link" id="authForgot" type="button">Forgot password?</button>
@@ -253,8 +269,17 @@
           <div class="geo-actions"><button type="button" class="btn btn-ghost" id="geoCancel">Cancel</button><button type="button" class="btn btn-green" id="geoGo">Continue anyway</button></div>
         </div>
         <div class="pay"><b>Payment</b><span>Cash on delivery</span></div>
-        <div class="summary" id="coSummary"></div>
-        <button class="btn btn-green block" id="placeBtn">Place order</button>
+
+<div class="summary" id="coSummary"></div>
+<p class="sub">
+  By placing your order, you acknowledge our
+  <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>
+  and
+  <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>,
+  including applicable ordering, cancellation and refund policies.
+</p>
+<button class="btn btn-green block" id="placeBtn">Place order</button>
+
       </div>
     </div>
     <div id="coDone" class="done" hidden>

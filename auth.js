@@ -83,6 +83,7 @@ function setMode(m) {
   const signup = m === "signup";
   el.tabs.forEach(t => t.classList.toggle("on", t.dataset.tab === m));
   $("#aNameField").hidden = !signup;
+  $("#authTerms").hidden = !signup;
   el.name.required = signup;
   el.submit.textContent = signup ? "Create account" : "Log in";
   el.forgot.hidden = signup;

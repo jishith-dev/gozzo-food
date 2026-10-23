@@ -63,6 +63,7 @@ let unsub = null;
 let active = [];
 let history = [];
 let cancelId = null;
+const muted = new Set();
 const hotels = new Map();
 
 const when = o => o.createdAt?.toDate?.().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) || "";
@@ -115,20 +116,23 @@ function orderCard(o, withActions) {
   const pickup = h
     ? `${esc(o.hotelName)}${h.area ? ", " + esc(h.area) : ""}${h.phone ? ` <a href="tel:${esc(h.phone)}">${esc(h.phone)}</a>` : ""}`
     : esc(o.hotelName);
-  const acts = !withActions ? "" : o.status === "ready"
-    ? `<div class="o-acts"><button class="btn btn-ghost sm" data-cancel="${esc(o.id)}">Cancel</button><button class="btn btn-green sm" data-pick="${esc(o.id)}">Picked up</button></div>`
+    const acts = !withActions ? "" : o.status === "ready"
+    ? `<div class="o-acts"><button class="btn btn-ghost sm" data-cancel="${esc(o.id)}">Cancel</button><button class="btn btn-ghost sm" data-mute="${esc(o.id)}">${muted.has(o.id) ? "Unmute" : "Mute"}</button><button class="btn btn-green sm" data-pick="${esc(o.id)}">Picked up</button></div>`
     : `<div class="o-acts"><button class="btn btn-ghost sm" data-cancel="${esc(o.id)}">Cancel</button><button class="btn btn-green sm" data-done="${esc(o.id)}">Mark delivered</button></div>`;
     const del = o.deliveryCharge;
     const sub = o.subtotal ?? o.total;
-    
-  return `
-<article class="order ${esc(o.status)}">
+    const hotelPhone = h?.phone ? `<a class="navbtn call" href="tel:${esc(h.phone)}">Call hotel</a>` : "";
+const custPhone = o.phone ? `<a class="navbtn call" href="tel:${esc(o.phone)}">Call customer</a>` : "";
+
+  
+return `
+<article class="order ${esc(o.status)}${muted.has(o.id) ? " muted" : ""}">
   <div class="o-head"><b>#${esc(o.id.slice(0, 6).toUpperCase())}</b><span class="pill ${esc(o.status)}">${LABEL[o.status] || esc(o.status)}</span></div>
   <p class="o-time">${esc(when(o))}</p>
-  <div class="leg"><span>Pickup</span><p>${pickup}</p></div>
+    <div class="leg"><span>Pickup</span><p>${pickup}</p>${hotelPhone}</div>
   <div class="leg"><span>Deliver to</span>
     <p><strong>${esc(o.name)}</strong> <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>${esc(o.address)}, ${esc(o.place)}</p>
-    <a class="navbtn" href="${mapLink(o)}" target="_blank" rel="noopener">Open in Maps</a></div>
+    <a class="navbtn" href="${mapLink(o)}" target="_blank" rel="noopener">Open in Maps</a>${custPhone}</div>
   ${o.note ? `<p class="o-note">Note: ${esc(o.note)}</p>` : ""}
   ${o.riderNote ? `<p class="o-note">Reason: ${esc(o.riderNote)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
@@ -146,7 +150,8 @@ function renderActive() {
   const b = $("#orderBadge");
     b.hidden = !list.length;
   b.textContent = list.length;
-  active.some(o => o.status === "ready") ? startRing() : stopRing();
+    for (const id of muted) if (!active.some(o => o.id === id && o.status === "ready")) muted.delete(id);
+  active.some(o => o.status === "ready" && !muted.has(o.id)) ? startRing() : stopRing();
 }
 
 function listen() {
@@ -187,6 +192,11 @@ async function setStatus(id, data, ok) {
 document.addEventListener("click", e => {
   let b;
   if ((b = e.target.closest("[data-view]"))) return setView(b.dataset.view);
+    if ((b = e.target.closest("[data-mute]"))) {
+    const id = b.dataset.mute;
+    muted.has(id) ? muted.delete(id) : muted.add(id);
+    return renderActive();
+  }
   if ((b = e.target.closest("[data-pick]"))) return setStatus(b.dataset.pick, { status: "out_for_delivery" }, "Marked as picked up");
   if ((b = e.target.closest("[data-done]"))) {
     if (!confirm("Confirm the order is delivered and cash is collected?")) return;
@@ -197,6 +207,14 @@ document.addEventListener("click", e => {
     $("#cancelModal").classList.add("open");
   }
 });
+
+setInterval(() => {
+  document.querySelectorAll(".order.muted").forEach(el => {
+    el.classList.remove("nudge");
+    void el.offsetWidth;
+    el.classList.add("nudge");
+  });
+}, 5000);
 
 $("#cBack").addEventListener("click", () => $("#cancelModal").classList.remove("open"));
 $("#cConfirm").addEventListener("click", async () => {
@@ -243,6 +261,7 @@ onSession(s => {
     unsub = null;
     stopRing();
     active = [];
+    muted.clear();
     history = [];
     R = null;
     $("#dash").hidden = true;

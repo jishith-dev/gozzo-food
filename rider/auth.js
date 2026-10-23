@@ -95,6 +95,7 @@ form.addEventListener("submit", async e => {
       const name = v("#aName"), phone = v("#aPhone"), vehicle = $("#aVehicle").value;
       if (!name) throw { code: "x-name" };
       if (!/^\+?[\d\s-]{10,15}$/.test(phone)) throw { code: "x-phone" };
+if (!$("#aAgree").checked) throw { code: "x-terms" };
       const c = await createUserWithEmailAndPassword(auth, email, pass);
       await updateProfile(c.user, { displayName: name });
       await setDoc(doc(db, "users", c.user.uid), { name, email, phone, role: "rider", createdAt: serverTimestamp() });
@@ -115,6 +116,7 @@ form.addEventListener("submit", async e => {
     }
   } catch (err) {
     if (err.code === "x-name") note("Enter your name");
+else if (err.code === "x-terms") note("Please accept the Terms & Privacy Policy to register");
     else if (err.code === "x-phone") note("Enter a valid phone number");
     else { console.error(err); note(ERRORS[err.code] || "Something went wrong. Try again"); }
   }

@@ -324,6 +324,7 @@ footer{background:var(--ink);color:rgba(255,255,255,.6);padding:60px 60px 32px}
 .foot-grid a,.foot-grid span{display:block;font-size:13.5px;margin-bottom:9px;transition:color .2s}
 .foot-grid a:hover{color:#fff}
 .foot-bottom{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,.08);padding-top:22px;font-size:12.5px}
+.foot-grid .foot-help{margin-bottom:12px}
 
 .fab{position:fixed;right:20px;bottom:24px;z-index:90;display:flex;flex-direction:column;gap:12px}
 .fab-btn{width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.22);transition:transform .2s;position: relative;}
@@ -806,3 +807,12 @@ font-size: 10px;
 .ico-thumbnail {
   width: 1em;
 }
+
+.sub a{
+  color:var(--g);
+  font-weight:600;
+  text-decoration:underline;
+  text-underline-offset:2px;
+  transition:color .2s;
+}
+.sub a:hover{color:var(--g2)}

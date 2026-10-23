@@ -224,3 +224,10 @@ select:focus{border-color:var(--g);background:var(--white)}
 .ico-sm{width:16px;height:16px;vertical-align:-.25em}
 .ico-lg{width:48px;height:48px;display:block;margin:0 auto 10px}
 .o-bill{display:flex;justify-content:space-between;font-size:13px;color:#666;padding:2px 0}
+.order.muted{border-color:#e8651a}
+.order.nudge{animation:nudge 1s}
+@keyframes nudge{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 4px rgba(232,101,26,.45)}}
+.check{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5;color:var(--ink2);cursor:pointer}
+.check input{width:18px;height:18px;margin-top:2px;flex-shrink:0;accent-color:var(--g);cursor:pointer}
+.check a{color:var(--g);font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.check a:hover{color:var(--g2)}
