@@ -89,20 +89,40 @@ $("#authForgot").addEventListener("click", async () => {
   } catch (e) { note(ERRORS[e.code] || "Could not send reset link"); }
 });
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function checkPassword(p) {
+  if (p.length < 6) return "Password must be at least 6 characters";
+  if (!/[A-Z]/.test(p)) return "Password needs an uppercase letter";
+  if (!/[a-z]/.test(p)) return "Password needs a lowercase letter";
+  if (!/[0-9]/.test(p)) return "Password needs a number";
+  if (!/[^A-Za-z0-9]/.test(p)) return "Password needs a symbol (e.g. @ # $ !)";
+  return "";
+}
+
 form.addEventListener("submit", async e => {
   e.preventDefault();
   const v = id => $(id).value.trim();
   const email = v("#aEmail");
   const pass = $("#aPass").value;
   note("");
+
+  if (!EMAIL_RE.test(email)) return note("Enter a valid email address");
+
   if (mode === "register") {
-    if (!$("#aTerms").checked) {
-  return note("Please accept the Terms and Conditions to register");
-}
-    const owner = v("#aOwner"), hotel = v("#aHotel"), cuisine = v("#aCuisine"), phone = v("#aPhone"), area = v("#aArea"), fssai = v("#aFssai");
-    if (!owner || !hotel || !cuisine || !area) return note("Please fill all the fields");
-    if (!/^\d{14}$/.test(fssai)) return note("Enter a valid 14-digit FSSAI number");
+    const owner = v("#aOwner"), hotel = v("#aHotel"), cuisine = v("#aCuisine"),
+          phone = v("#aPhone"), area = v("#aArea"), fssai = v("#aFssai");
+
+    if (owner.length < 2) return note("Enter the owner's name");
+    if (hotel.length < 2) return note("Enter the hotel name");
+    if (!cuisine) return note("Enter the cuisine");
+    if (!area) return note("Enter the area");
     if (!/^\+?[\d\s-]{10,15}$/.test(phone)) return note("Enter a valid phone number");
+    if (!/^\d{14}$/.test(fssai)) return note("Enter a valid 14-digit FSSAI number");
+    const pErr = checkPassword(pass);
+    if (pErr) return note(pErr);
+    if (!$("#aTerms").checked) return note("Please accept the Terms and Conditions to register");
+
     submit.classList.add("loading");
     submit.disabled = true;
     try {
@@ -110,9 +130,9 @@ form.addEventListener("submit", async e => {
       await updateProfile(c.user, { displayName: owner });
       await setDoc(doc(db, "users", c.user.uid), { name: owner, email, role: "hotel", createdAt: serverTimestamp() });
       await addDoc(collection(db, "hotels"), {
-  ownerUid: c.user.uid, name: hotel, cuisine, area, phone, fssai, imageUrl: "", deliveryTime: "30–40 min",
-  approved: false, isOpen: true, createdAt: serverTimestamp()
-});
+        ownerUid: c.user.uid, name: hotel, cuisine, area, phone, fssai, imageUrl: "",
+        deliveryTime: "30–40 min", approved: false, isOpen: true, createdAt: serverTimestamp()
+      });
       await sendEmailVerification(c.user);
       await signOut(auth);
       form.reset();
@@ -124,6 +144,7 @@ form.addEventListener("submit", async e => {
       note(ERRORS[err.code] || "Registration failed. Try again");
     }
   } else {
+    if (!pass) return note("Enter your password");
     submit.classList.add("loading");
     submit.disabled = true;
     try {

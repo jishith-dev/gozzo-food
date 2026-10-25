@@ -563,7 +563,6 @@ async function toggleRider(id) {
   } catch (e) { console.error(e); toast("Could not update rider"); }
 }
 
-// realtime: watches all active orders
 let readyUnsub = null;
 let liveOrders = [];
 let liveT = null;
@@ -576,7 +575,6 @@ function syncAdminRing() {
   need ? startRing() : stopRing();
 }
 
-// refresh the visible page after a change, without closing a dropdown you are using
 function scheduleLive() {
   clearTimeout(liveT);
   liveT = setTimeout(() => {

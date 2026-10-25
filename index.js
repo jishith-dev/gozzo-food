@@ -402,7 +402,6 @@ function renderSummary() {
     + `<div class="t"><span>Total · ${esc(cart.hotelName)}</span><strong>${inr(subtotal + q.charge)}</strong></div>`;
 }
 
-// Gets location (if needed), recalculates delivery charge, redraws summary
 async function refreshQuote(forceLocate = false) {
   if (forceLocate || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lng)) await locate();
   deliveryQuote = await calculateDeliveryQuote();
@@ -485,7 +484,6 @@ async function checkout() {
   }
 }
 
-// Button lock wrapper: prevents double taps from placing two orders
 async function placeOrder() {
   const btn = $("#placeBtn");
   if (btn.disabled) return;
@@ -515,8 +513,6 @@ async function placeOrderInner() {
     return;
   }
 
-  // Calculate delivery charge AFTER location is final.
-  // If it changed from what the customer saw, show the new one and ask them to confirm.
   const shown = deliveryQuote.charge;
   deliveryQuote = await calculateDeliveryQuote();
   if (deliveryQuote.charge !== shown) {

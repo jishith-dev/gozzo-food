@@ -95,7 +95,13 @@ form.addEventListener("submit", async e => {
       const name = v("#aName"), phone = v("#aPhone"), vehicle = $("#aVehicle").value;
       if (!name) throw { code: "x-name" };
       if (!/^\+?[\d\s-]{10,15}$/.test(phone)) throw { code: "x-phone" };
-if (!$("#aAgree").checked) throw { code: "x-terms" };
+      if (pass.length < 6) throw { code: "x-pass-length" };
+  if (!/[A-Z]/.test(pass)) throw { code: "x-pass-upper" };
+  if (!/[a-z]/.test(pass)) throw { code: "x-pass-lower" };
+  if (!/[0-9]/.test(pass)) throw { code: "x-pass-number" };
+  if (!/[^A-Za-z0-9]/.test(pass)) throw { code: "x-pass-symbol" };
+      if (!$("#aAgree").checked) throw { code: "x-terms" };
+      
       const c = await createUserWithEmailAndPassword(auth, email, pass);
       await updateProfile(c.user, { displayName: name });
       await setDoc(doc(db, "users", c.user.uid), { name, email, phone, role: "rider", createdAt: serverTimestamp() });
@@ -118,6 +124,13 @@ if (!$("#aAgree").checked) throw { code: "x-terms" };
     if (err.code === "x-name") note("Enter your name");
 else if (err.code === "x-terms") note("Please accept the Terms & Privacy Policy to register");
     else if (err.code === "x-phone") note("Enter a valid phone number");
+    else if (err.code === "x-pass-length") note("Password must be at least 6 characters");
+else if (err.code === "x-pass-upper") note("Password must contain at least one uppercase letter");
+else if (err.code === "x-pass-lower") note("Password must contain at least one lowercase letter");
+else if (err.code === "x-pass-number") note("Password must contain at least one number");
+else if (err.code === "x-pass-symbol") note("Password must contain at least one symbol");
+else if (err.code === "x-email")
+  note("Enter a valid email address");
     else { console.error(err); note(ERRORS[err.code] || "Something went wrong. Try again"); }
   }
   submit.classList.remove("loading");

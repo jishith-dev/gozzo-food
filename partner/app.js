@@ -233,7 +233,6 @@ async function autoCancel() {
   }
 }
 
-// Moves the orange fill across the button and updates the countdown text
 function tick() {
   const now = Date.now();
   document.querySelectorAll("[data-dl]").forEach(el => {

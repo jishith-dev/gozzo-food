@@ -59,7 +59,6 @@ async function sync(u) {
     return "blocked";
   }
 
-  // only customers may use this site
   const role = session.profile?.role;
   if (role && role !== "user") {
     await signOut(auth);
