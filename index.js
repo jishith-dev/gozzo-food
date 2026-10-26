@@ -305,9 +305,9 @@ const cartList = () => Object.values(cart.items);
 const cartTotal = () => cartList().reduce((a, i) => a + i.price * i.qty, 0);
 
 
-const DELIVERY_FALLBACK = 19;   // used only when distance is unknown
-const OVER_RANGE_CHARGE = 35;   // used when distance is more than 10 km
-const TIERS = [[1, 0], [3, 10], [6, 19], [10, 25]]; // [max km, charge]
+const DELIVERY_FALLBACK = 25;   // used only when distance is unknown
+const OVER_RANGE_CHARGE = 50;   // used when distance is more than 10 km
+const TIERS = [[1, 0], [3, 19], [6, 29], [10, 39]]; // [max km, charge]
 const chargeFor = km => (TIERS.find(([max]) => km <= max) || [])[1] ?? OVER_RANGE_CHARGE;
 
 let deliveryQuote = {
@@ -371,12 +371,7 @@ async function calculateDeliveryQuote() {
       return quote;
     }
 
-    const km = distKm(
-      hotelCoords.lat,
-      hotelCoords.lng,
-      geo.lat,
-      geo.lng
-    );
+    const km = distKm(hotelCoords.lat, hotelCoords.lng, geo.lat, geo.lng) * 1.3;
 
     quote.distanceKm = +km.toFixed(2);
     quote.charge = chargeFor(km);
@@ -392,14 +387,15 @@ async function calculateDeliveryQuote() {
 function renderSummary() {
   const subtotal = cartTotal();
   const q = deliveryQuote;
-  const known = q.distanceKm !== null;
   $("#coSummary").innerHTML =
     cartList().map(i =>
       `<div><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></div>`
     ).join("")
     + `<div><span>Item subtotal</span><span>${inr(subtotal)}</span></div>`
-    + `<div><span>Delivery charge${known ? ` (${q.distanceKm} km)` : " (to be confirmed on call)"}</span><span>${q.charge === 0 ? "FREE" : inr(q.charge)}</span></div>`
+    + `<div><span>Delivery charge</span><span>${q.charge === 0 ? "FREE" : inr(q.charge)}</span></div>`
     + `<div class="t"><span>Total · ${esc(cart.hotelName)}</span><strong>${inr(subtotal + q.charge)}</strong></div>`;
+    if (q.charge >= OVER_RANGE_CHARGE)
+  $("#coSummary").insertAdjacentHTML("beforeend", `<p class="far-note">~${q.distanceKm?.toFixed(1) ?? "?"} km away (approx). Delivery not guaranteed. We'll call you to confirm, and the delivery charge may be adjusted.</p>`);
 }
 
 async function refreshQuote(forceLocate = false) {
@@ -420,7 +416,7 @@ function renderCart(pop) {
   $("#cartHotel").textContent = cart.hotelName;
   $("#drawerFoot").hidden = !list.length;
 const q = deliveryQuote;
-$("#cartDelLabel").textContent = q.distanceKm !== null ? `Delivery charge (${q.distanceKm} km)` : "Delivery charge (approx.)";
+$("#cartDelLabel").textContent = "Delivery charge";
 $("#cartDel").textContent = q.charge === 0 ? "FREE" : inr(q.charge);
 $("#cartTotal").textContent = inr(cartTotal() + q.charge);
   $("#drawerBody").innerHTML = list.length ? list.map(i => `
@@ -511,13 +507,6 @@ async function placeOrderInner() {
     $("#geoWarnText").textContent = `You're about ${geo.km.toFixed(0)} km from ${SERVICE.name}. We deliver only within ${SERVICE.radiusKm} km, so we may not be able to deliver to your place. Do you still want to continue?`;
     $("#geoWarn").hidden = false;
     return;
-  }
-
-  const shown = deliveryQuote.charge;
-  deliveryQuote = await calculateDeliveryQuote();
-  if (deliveryQuote.charge !== shown) {
-    renderSummary();
-    return toast("Delivery charge updated. Please review and confirm");
   }
 
   const subtotal = cartTotal();
@@ -619,7 +608,7 @@ function locate() {
       geo.status = geo.km <= SERVICE.radiusKm ? "in" : "out";
       renderGeo();
       res();
-    }, () => { geo.status = "denied"; renderGeo(); res(); }, { timeout: 10000, maximumAge: 60000 });
+    }, () => { geo.status = "denied"; renderGeo(); res(); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
   });
 }
 
@@ -741,7 +730,7 @@ $("#fabPhone").href = "tel:+" + PHONE;
 $("#footPhone").href = "tel:+" + PHONE;
 $("#footPhone").textContent = "+" + PHONE.replace(/^(\d{2})(\d{5})(\d{5})$/, "$1 $2 $3");
 $("#fabWa").href = $("#footWa").href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent("Hi Gozzo, I need help with my order");
-$("#year").textContent = "© " + new Date().getFullYear() + " Gozzo. All rights reserved.";
+$("#year").textContent = new Date().getFullYear() + " Gozzo. All rights reserved.";
 
 $("#geoBtn").addEventListener("click", async () => { $("#geoWarn").hidden = true; await refreshQuote(true); });
 $("#geoCancel").addEventListener("click", () => { $("#geoWarn").hidden = true; });

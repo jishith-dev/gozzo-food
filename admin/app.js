@@ -283,12 +283,12 @@ function makeList({ col, size, grid, pagerEl, render, empty, order, sort, search
 /* ---------- Cards ---------- */
 
 function riderBlock(o) {
-  if (o.status === "ready") {
+  if (o.status === "preparing" || o.status === "ready") {
     const list = [...riders.values()].filter(r => r.approved)
       .sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0) || byName(a, b));
     if (!list.length) return '<p class="flag">No approved riders. Approve one in the Riders tab.</p>';
     const opts = list.map(r => `<option value="${esc(r.id)}" ${r.id === o.riderId ? "selected" : ""}>${r.online ? "● " : "○ "}${esc(r.name)} · ${esc(r.vehicle || "")}</option>`).join("");
-    const since = o.readyAt?.toMillis?.();
+    const since = (o.status === "ready" ? o.readyAt : o.preparingAt)?.toMillis?.();
     const wait = since && !o.riderId ? `<span class="wait" data-since="${since}"></span>` : "";
     return `<div class="assign"><label>${o.riderId ? "Assigned to " + esc(o.riderName || "rider") + " · reassign" : "Assign rider"}${wait}</label><select data-assign="${esc(o.id)}"><option value="">Choose rider…</option>${opts}</select></div>`;
   }
@@ -318,6 +318,7 @@ function timeline(o) {
 
 function cancelInfo(o) {
   if (o.status !== "cancelled") return "";
+  if (o.adminReason) return `<p class="flag">Cancelled by admin: ${esc(o.adminReason)}</p>`;
   if (o.cancelReason) return `<p class="flag auto">Auto-cancelled: ${esc(o.cancelReason)}</p>`;
   if (o.riderNote) return `<p class="flag">Cancelled by rider: ${esc(o.riderNote)}</p>`;
   return '<p class="flag soft">Cancelled manually (hotel or admin)</p>';
@@ -329,6 +330,7 @@ function orderCard(o) {
   const map = loc.lat != null ? `<a href="https://maps.google.com/?q=${loc.lat},${loc.lng}" target="_blank" rel="noopener">Open map</a>` : "";
   const del = o.deliveryCharge;
   const sub = o.subtotal ?? o.total;
+  const needCall = del >= 50 && !["delivered", "cancelled"].includes(o.status);
   
   return `
 <article class="order ${esc(o.status)}">
@@ -339,13 +341,17 @@ function orderCard(o) {
   <div class="o-cust"><strong>${esc(o.name)}</strong><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
   <p class="o-addr">${esc(o.address)}, ${esc(o.place)} ${map}</p>
   ${flag}
+  ${needCall ? '<p class="flag">Delivery charge ₹50+. Call the customer to confirm the distance</p>' : ""}
   ${o.note ? `<p class="o-note"><img class="ico" src="../assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   ${timeline(o)}
   ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>` : ""}
   <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
   ${riderBlock(o)}
-  <div class="o-acts"><button class="btn btn-ghost sm" data-odel="${esc(o.id)}">Delete order</button></div>
+<div class="o-acts">
+  ${needCall ? `<button class="btn btn-ghost sm" data-ocharge="${esc(o.id)}">Edit delivery charge</button>` : ""}
+  <button class="btn btn-ghost sm" data-odel="${esc(o.id)}">Delete order</button>
+</div>
 </article>`;
 }
 
@@ -568,11 +574,11 @@ let liveOrders = [];
 let liveT = null;
 
 function syncAdminRing() {
-  const need = liveOrders.filter(o => o.status === "ready" && !o.riderId).length;
+  const need = liveOrders.filter(o => (o.status === "ready" || o.status === "preparing") && !o.riderId);
   const b = $("#readyBadge");
-  b.hidden = !need;
-  b.textContent = need;
-  need ? startRing() : stopRing();
+  b.hidden = !need.length;
+  b.textContent = need.length;
+  need.some(o => o.status === "ready") ? startRing() : stopRing();
 }
 
 function scheduleLive() {
@@ -594,7 +600,9 @@ function watchReady() {
     if (!first) {
       const ch = snap.docChanges();
       if (ch.some(c => c.type === "added" && c.doc.data().status === "placed")) toast("New order received");
-      if (ch.some(c => c.type !== "removed" && c.doc.data().status === "ready" && !c.doc.data().riderId)) toast("Order ready. Assign a rider");
+      if (ch.some(c => c.type !== "removed" &&
+    ["preparing", "ready"].includes(c.doc.data().status) &&
+    !c.doc.data().riderId)) toast("Order is being prepared. Assign a rider");
       if (ch.length) scheduleLive();
     }
     first = false;
@@ -608,7 +616,7 @@ setInterval(() => {
     const s = Math.max(0, Math.floor((now - +el.dataset.since) / 1000));
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
     el.textContent = h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}:${String(sec).padStart(2, "0")}`;
-    el.classList.toggle("late", s >= 300);
+    el.classList.toggle("late", s >= 900);
   });
 }, 1000);
 
@@ -653,14 +661,42 @@ function setHtab(t) {
 }
 
 async function patchOrder(id, status) {
+  const data = { status };
+  if (status === "cancelled") {
+    const r = (prompt("Reason for cancelling (e.g. Rider not available, Customer not reachable, Wrong address, Customer refused, Hotel issue):") || "").trim();
+    if (!r) {
+      lists.orders.redraw();
+      if ($("#ordersModal").classList.contains("open")) renderModalOrders();
+      return toast("Cancel reason is required");
+    }
+    data.adminReason = r.slice(0, 200);
+    data.cancelledBy = "admin";
+  }
   try {
-    await updateDoc(doc(db, "orders", id), { status });
-    [lists.orders.items(), modalOrders].forEach(l => { const o = l.find(x => x.id === id); if (o) o.status = status; });
+    await updateDoc(doc(db, "orders", id), data);
+    [lists.orders.items(), modalOrders].forEach(l => { const o = l.find(x => x.id === id); if (o) Object.assign(o, data); });
     lists.orders.redraw();
     if ($("#ordersModal").classList.contains("open")) renderModalOrders();
     toast("Order updated");
     if (view === "dashboard") loadDash();
   } catch (e) { console.error(e); toast("Could not update order"); loaders[view](); }
+}
+
+async function editCharge(id) {
+  const o = [...lists.orders.items(), ...modalOrders].find(x => x.id === id);
+  if (!o) return;
+  const input = prompt(`New delivery charge for #${id.slice(0, 6).toUpperCase()} (current ₹${o.deliveryCharge}):`, o.deliveryCharge);
+  if (input === null) return;
+  const charge = Number(input);
+  if (!Number.isFinite(charge) || charge < 0) return toast("Enter a valid amount");
+  const data = { deliveryCharge: charge, total: (o.subtotal ?? 0) + charge };
+  try {
+    await updateDoc(doc(db, "orders", id), data);
+    [lists.orders.items(), modalOrders].forEach(l => { const x = l.find(y => y.id === id); if (x) Object.assign(x, data); });
+    lists.orders.redraw();
+    if ($("#ordersModal").classList.contains("open")) renderModalOrders();
+    toast("Delivery charge updated");
+  } catch (e) { console.error(e); toast("Could not update charge"); }
 }
 
 async function delOrder(id) {
@@ -979,6 +1015,7 @@ document.addEventListener("click", async e => {
     catch (err) { console.error(err); toast("Could not delete item"); }
     return;
   }
+  if ((b = t.closest("[data-ocharge]"))) return editCharge(b.dataset.ocharge);
   if ((b = t.closest("[data-odel]"))) return delOrder(b.dataset.odel);
   if ((b = t.closest("[data-uedit]"))) return openUser(users.get(b.dataset.uedit));
   if ((b = t.closest("[data-ublock]"))) return blockUser(b.dataset.ublock);
@@ -1023,8 +1060,8 @@ const bump = () => {
   idle = setTimeout(async () => {
     if (ringTimer) return bump();   // an order is waiting, stay signed in
     await logout();
-    note("Signed out after 20 minutes of inactivity.");
-  }, 20 * 60 * 1000);
+    note("You have been automatically signed out after 2 days.");
+  }, 2 * 24 * 60 * 60 * 1000);
 };
 ["click", "keydown", "touchstart", "mousemove"].forEach(ev => addEventListener(ev, () => {
   if (!$("#dash").hidden && Date.now() - lastBump > 5000) { lastBump = Date.now(); bump(); }

@@ -231,3 +231,5 @@ select:focus{border-color:var(--g);background:var(--white)}
 .check input{width:18px;height:18px;margin-top:2px;flex-shrink:0;accent-color:var(--g);cursor:pointer}
 .check a{color:var(--g);font-weight:600;text-decoration:underline;text-underline-offset:2px}
 .check a:hover{color:var(--g2)}
+.pill.preparing{background:#e3effd;color:#1f5fbf}
+.order.preparing{border-top-color:#1f5fbf}

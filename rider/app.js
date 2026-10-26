@@ -55,15 +55,15 @@ function stopRing() {
   navigator.vibrate?.(0);
 }
 
-const LABEL = { ready: "Ready for pickup", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
+const LABEL = { preparing: "Preparing", ready: "Ready for pickup", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
 const TITLES = { orders: "Orders", history: "History", profile: "Profile" };
 
 let R = null;
 let unsub = null;
 let active = [];
 let history = [];
-let cancelId = null;
-const muted = new Set();
+const muted = new Map();   // order id -> time (ms) when the reminder ends
+const snoozed = id => (muted.get(id) || 0) > Date.now();
 const hotels = new Map();
 
 const when = o => o.createdAt?.toDate?.().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) || "";
@@ -116,9 +116,11 @@ function orderCard(o, withActions) {
   const pickup = h
     ? `${esc(o.hotelName)}${h.area ? ", " + esc(h.area) : ""}${h.phone ? ` <a href="tel:${esc(h.phone)}">${esc(h.phone)}</a>` : ""}`
     : esc(o.hotelName);
-    const acts = !withActions ? "" : o.status === "ready"
-    ? `<div class="o-acts"><button class="btn btn-ghost sm" data-cancel="${esc(o.id)}">Cancel</button><button class="btn btn-ghost sm" data-mute="${esc(o.id)}">${muted.has(o.id) ? "Unmute" : "Mute"}</button><button class="btn btn-green sm" data-pick="${esc(o.id)}">Picked up</button></div>`
-    : `<div class="o-acts"><button class="btn btn-ghost sm" data-cancel="${esc(o.id)}">Cancel</button><button class="btn btn-green sm" data-done="${esc(o.id)}">Mark delivered</button></div>`;
+        const acts = !withActions ? "" : o.status === "preparing"
+  ? `<p class="o-note">Head to the hotel now. You can pick up once it's marked ready.</p>`
+  : o.status === "ready"
+  ? `<div class="o-acts"><button class="btn btn-ghost sm" data-mute="${esc(o.id)}" ${snoozed(o.id) ? "disabled" : ""}>${snoozed(o.id) ? "Reminder set" : "Remind in 5 min"}</button><button class="btn btn-green sm" data-pick="${esc(o.id)}">Picked up</button></div>`
+  : `<div class="o-acts"><button class="btn btn-green sm" data-done="${esc(o.id)}">Mark delivered</button></div>`;
     const del = o.deliveryCharge;
     const sub = o.subtotal ?? o.total;
     const hotelPhone = h?.phone ? `<a class="navbtn call" href="tel:${esc(h.phone)}">Call hotel</a>` : "";
@@ -126,7 +128,7 @@ const custPhone = o.phone ? `<a class="navbtn call" href="tel:${esc(o.phone)}">C
 
   
 return `
-<article class="order ${esc(o.status)}${muted.has(o.id) ? " muted" : ""}">
+<article class="order ${esc(o.status)}${snoozed(o.id) ? " muted" : ""}">
   <div class="o-head"><b>#${esc(o.id.slice(0, 6).toUpperCase())}</b><span class="pill ${esc(o.status)}">${LABEL[o.status] || esc(o.status)}</span></div>
   <p class="o-time">${esc(when(o))}</p>
     <div class="leg"><span>Pickup</span><p>${pickup}</p>${hotelPhone}</div>
@@ -134,7 +136,7 @@ return `
     <p><strong>${esc(o.name)}</strong> <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>${esc(o.address)}, ${esc(o.place)}</p>
     <a class="navbtn" href="${mapLink(o)}" target="_blank" rel="noopener">Open in Maps</a>${custPhone}</div>
   ${o.note ? `<p class="o-note">Note: ${esc(o.note)}</p>` : ""}
-  ${o.riderNote ? `<p class="o-note">Reason: ${esc(o.riderNote)}</p>` : ""}
+    ${o.adminReason ? `<p class="o-note">Cancelled by admin: ${esc(o.adminReason)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>` : ""}
   <div class="cash"><span>${o.status === "delivered" ? "Cash collected" : "Collect cash"}</span><strong>${inr(o.total)}</strong></div>
@@ -143,21 +145,21 @@ return `
 }
 
 function renderActive() {
+  for (const id of muted.keys()) if (!active.some(o => o.id === id && o.status === "ready")) muted.delete(id);
   const list = active.slice().sort(newest);
   $("#orderList").innerHTML = list.length
     ? list.map(o => orderCard(o, true)).join("")
     : `<div class="empty">${R.approved ? "No deliveries assigned right now." : "Waiting for account approval."}</div>`;
   const b = $("#orderBadge");
-    b.hidden = !list.length;
+  b.hidden = !list.length;
   b.textContent = list.length;
-    for (const id of muted) if (!active.some(o => o.id === id && o.status === "ready")) muted.delete(id);
-  active.some(o => o.status === "ready" && !muted.has(o.id)) ? startRing() : stopRing();
+  active.some(o => o.status === "ready" && !snoozed(o.id)) ? startRing() : stopRing();
 }
 
 function listen() {
   unsub?.();
   let first = true;
-  const q = query(collection(db, "orders"), where("riderId", "==", R.id), where("status", "in", ["ready", "out_for_delivery"]));
+  const q = query(collection(db, "orders"), where("riderId", "==", R.id), where("status", "in", ["preparing", "ready", "out_for_delivery"]));
   unsub = onSnapshot(q, async snap => {
     active = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     await loadHotels(active);
@@ -192,9 +194,9 @@ async function setStatus(id, data, ok) {
 document.addEventListener("click", e => {
   let b;
   if ((b = e.target.closest("[data-view]"))) return setView(b.dataset.view);
-    if ((b = e.target.closest("[data-mute]"))) {
-    const id = b.dataset.mute;
-    muted.has(id) ? muted.delete(id) : muted.add(id);
+      if ((b = e.target.closest("[data-mute]"))) {
+    muted.set(b.dataset.mute, Date.now() + 5 * 60 * 1000);
+    toast("Will remind you in 5 minutes");
     return renderActive();
   }
   if ((b = e.target.closest("[data-pick]"))) return setStatus(b.dataset.pick, { status: "out_for_delivery" }, "Marked as picked up");
@@ -202,26 +204,22 @@ document.addEventListener("click", e => {
     if (!confirm("Confirm the order is delivered and cash is collected?")) return;
     return setStatus(b.dataset.done, { status: "delivered", deliveredAt: serverTimestamp() }, "Marked as delivered");
   }
-  if ((b = e.target.closest("[data-cancel]"))) {
-    cancelId = b.dataset.cancel;
-    $("#cancelModal").classList.add("open");
-  }
 });
 
 setInterval(() => {
-  document.querySelectorAll(".order.muted").forEach(el => {
+  document.querySelectorAll(".order.ready.muted").forEach(el => {
     el.classList.remove("nudge");
     void el.offsetWidth;
     el.classList.add("nudge");
   });
 }, 5000);
 
-$("#cBack").addEventListener("click", () => $("#cancelModal").classList.remove("open"));
-$("#cConfirm").addEventListener("click", async () => {
-  const id = cancelId;
-  $("#cancelModal").classList.remove("open");
-  await setStatus(id, { status: "cancelled", riderNote: $("#cReason").value }, "Order cancelled");
-});
+setInterval(() => {
+  const now = Date.now();
+  let hit = false;
+  for (const [id, t] of muted) if (t <= now) { muted.delete(id); hit = true; }
+  if (hit) renderActive();
+}, 1000);
 
 $("#onlineSw").addEventListener("change", async e => {
   const v = e.target.checked;
