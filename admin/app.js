@@ -1,4 +1,4 @@
-import { auth, db } from "./firebase.js";
+import { auth, db, SCRIPT_URL } from "./firebase.js";
 import { reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 import {
   collection, doc, setDoc, addDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit,
@@ -318,7 +318,8 @@ function timeline(o) {
 
 function cancelInfo(o) {
   if (o.status !== "cancelled") return "";
-  if (o.adminReason) return `<p class="flag">Cancelled by admin: ${esc(o.adminReason)}</p>`;
+  if (o.cancelledBy === "admin") return `<p class="flag">Cancelled by admin: ${esc(o.cancelReason || "")}</p>`;
+  if (o.cancelledBy === "hotel") return `<p class="flag">Rejected by hotel: ${esc(o.cancelReason || "")}</p>`;
   if (o.cancelReason) return `<p class="flag auto">Auto-cancelled: ${esc(o.cancelReason)}</p>`;
   if (o.riderNote) return `<p class="flag">Cancelled by rider: ${esc(o.riderNote)}</p>`;
   return '<p class="flag soft">Cancelled manually (hotel or admin)</p>';
@@ -330,7 +331,7 @@ function orderCard(o) {
   const map = loc.lat != null ? `<a href="https://maps.google.com/?q=${loc.lat},${loc.lng}" target="_blank" rel="noopener">Open map</a>` : "";
   const del = o.deliveryCharge;
   const sub = o.subtotal ?? o.total;
-  const needCall = del >= 50 && !["delivered", "cancelled"].includes(o.status);
+  const needCall = del >= 60 && !["delivered", "cancelled"].includes(o.status);
   
   return `
 <article class="order ${esc(o.status)}">
@@ -341,7 +342,7 @@ function orderCard(o) {
   <div class="o-cust"><strong>${esc(o.name)}</strong><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
   <p class="o-addr">${esc(o.address)}, ${esc(o.place)} ${map}</p>
   ${flag}
-  ${needCall ? '<p class="flag">Delivery charge ₹50+. Call the customer to confirm the distance</p>' : ""}
+  ${needCall ? '<p class="flag">Delivery charge ₹60. Call the customer to confirm the distance</p>' : ""}
   ${o.note ? `<p class="o-note"><img class="ico" src="../assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   ${timeline(o)}
@@ -669,7 +670,7 @@ async function patchOrder(id, status) {
       if ($("#ordersModal").classList.contains("open")) renderModalOrders();
       return toast("Cancel reason is required");
     }
-    data.adminReason = r.slice(0, 200);
+    data.cancelReason = r.slice(0, 200);
     data.cancelledBy = "admin";
   }
   try {
@@ -696,6 +697,19 @@ async function editCharge(id) {
     lists.orders.redraw();
     if ($("#ordersModal").classList.contains("open")) renderModalOrders();
     toast("Delivery charge updated");
+
+    // sync to Google Sheet 
+    fetch(SCRIPT_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        orderId: id,
+        deliveryCharge: charge,
+        subtotal: inr(o.subtotal ?? 0),
+        total: inr(data.total)
+      })
+    }).catch(e => console.error("Sheet sync failed", e));
   } catch (e) { console.error(e); toast("Could not update charge"); }
 }
 

@@ -136,7 +136,7 @@ return `
     <p><strong>${esc(o.name)}</strong> <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>${esc(o.address)}, ${esc(o.place)}</p>
     <a class="navbtn" href="${mapLink(o)}" target="_blank" rel="noopener">Open in Maps</a>${custPhone}</div>
   ${o.note ? `<p class="o-note">Note: ${esc(o.note)}</p>` : ""}
-    ${o.adminReason ? `<p class="o-note">Cancelled by admin: ${esc(o.adminReason)}</p>` : ""}
+      ${o.status === "cancelled" ? `<p class="o-note">${o.cancelledBy === "admin" ? "Cancelled by admin" : o.cancelledBy === "hotel" ? "Rejected by hotel" : "Cancelled"}${o.cancelReason ? ": " + esc(o.cancelReason) : ""}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>` : ""}
   <div class="cash"><span>${o.status === "delivered" ? "Cash collected" : "Collect cash"}</span><strong>${inr(o.total)}</strong></div>

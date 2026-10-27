@@ -279,6 +279,7 @@ function orderCard(o) {
 <article class="order ${o.status}">
   <div class="o-head"><b>#${esc(o.id.slice(0, 6).toUpperCase())}</b><span class="pill ${o.status}">${LABEL[o.status] || esc(o.status)}</span></div>
   <p class="o-time">${esc(when(o))}</p>
+      ${o.status === "cancelled" && o.cancelReason ? `<p class="flag">${o.cancelledBy === "admin" ? "Cancelled by admin" : o.cancelledBy === "hotel" ? "Rejected by you" : "Cancelled"}: ${esc(o.cancelReason)}</p>` : ""}
   <div class="o-cust"><strong>${esc(o.name)}</strong><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
   <p class="o-addr">${esc(o.address)}, ${esc(o.place)} ${map}</p>
   ${flag}
@@ -327,8 +328,13 @@ async function loadHistory() {
 const STAMP = { accepted: "acceptedAt", preparing: "preparingAt", ready: "readyAt" };
 
 async function setStatus(id, status) {
-  if (status === "cancelled" && !confirm("Reject this order?")) return;
   const data = { status };
+  if (status === "cancelled") {
+    const r = (prompt("Reason for rejecting (e.g. Item not available, Kitchen closed, Too busy, Out of stock, Cannot deliver to this area):") || "").trim();
+    if (!r) return toast("Reject reason is required");
+    data.cancelReason = r.slice(0, 200);
+    data.cancelledBy = "hotel";
+  }
   if (STAMP[status]) data[STAMP[status]] = serverTimestamp();
   if (status === "preparing") data.prepExtensions = 0;
   try {

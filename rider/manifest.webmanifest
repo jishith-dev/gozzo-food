@@ -1,0 +1,17 @@
+{
+  "id": "/rider/",
+  "name": "Gozzo Rider",
+  "short_name": "Gozzo Rider",
+  "description": "Pick up and deliver Gozzo orders.",
+  "start_url": "/rider/",
+  "scope": "/rider/",
+  "icons": [
+    { "src": "../assets/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "../assets/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "../assets/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "theme_color": "#1d8c52",
+  "background_color": "#faf7f1",
+  "display": "standalone",
+  "orientation": "portrait"
+}

@@ -306,8 +306,8 @@ const cartTotal = () => cartList().reduce((a, i) => a + i.price * i.qty, 0);
 
 
 const DELIVERY_FALLBACK = 25;   // used only when distance is unknown
-const OVER_RANGE_CHARGE = 50;   // used when distance is more than 10 km
-const TIERS = [[1, 0], [3, 19], [6, 29], [10, 39]]; // [max km, charge]
+const OVER_RANGE_CHARGE = 60;
+const TIERS = [[1, 0], [3, 29], [6, 49], [10, 59]];
 const chargeFor = km => (TIERS.find(([max]) => km <= max) || [])[1] ?? OVER_RANGE_CHARGE;
 
 let deliveryQuote = {
@@ -629,6 +629,7 @@ function trackCard(o) {
   </div>
   <p class="to-sub">${esc(o.hotelName)} · ${esc(when)}</p>
   <p class="to-items">${(o.items || []).map(x => `${esc(x.name)} × ${x.qty}`).join(", ")}</p>
+    ${bad ? `<p class="to-reason"><b>${o.cancelledBy === "admin" ? "Cancelled by Gozzo" : o.cancelledBy === "hotel" ? "Cancelled by " + esc(o.hotelName) : "Cancelled"}</b>${o.cancelReason ? `<br>Reason: ${esc(o.cancelReason)}` : ""}</p>` : ""}
   ${bad ? "" : `<div class="bar">${STEPS.map((s, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("")}</div>`}
   <div class="to-foot"><span>Cash on delivery   </span><strong>${inr(o.total)}</strong></div>
 </div>
