@@ -1,6 +1,6 @@
 import { auth, db, SCRIPT_URL } from "./firebase.js";
 import { reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
-import { enablePush } from "./push.js";
+import { enablePush, disablePush } from "./push.js";
 import {
   collection, doc, setDoc, addDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit,
   startAfter, writeBatch, serverTimestamp, Timestamp, onSnapshot
@@ -1074,6 +1074,7 @@ const bump = () => {
   clearTimeout(idle);
   idle = setTimeout(async () => {
     if (ringTimer) return bump();   // an order is waiting, stay signed in
+    await disablePush();
     await logout();
     note("You have been automatically signed out after 2 days.");
   }, 2 * 24 * 60 * 60 * 1000);
@@ -1082,7 +1083,7 @@ const bump = () => {
   if (!$("#dash").hidden && Date.now() - lastBump > 5000) { lastBump = Date.now(); bump(); }
 }, { passive: true }));
 
-$("#logoutBtn").addEventListener("click", logout);
+$("#logoutBtn").addEventListener("click", async () => { await disablePush(); logout(); });
 
 onSession(async s => {
   if (s.user) {

@@ -3,7 +3,7 @@ import {
   collection, doc, getDoc, updateDoc, getDocs, onSnapshot, query, where, limit, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, logout } from "./auth.js";
-import { enablePush } from "./push.js";
+import { enablePush, disablePush } from "./push.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -244,7 +244,7 @@ $("#saveProfile").addEventListener("click", async () => {
 });
 
 $("#histRefresh").addEventListener("click", loadHistory);
-$("#logoutBtn").addEventListener("click", logout);
+$("#logoutBtn").addEventListener("click", async () => { await disablePush(); logout(); });
 $("#year").textContent = new Date().getFullYear();
 
 onSession(s => {
