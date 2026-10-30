@@ -1,5 +1,6 @@
 import { auth, db, SCRIPT_URL } from "./firebase.js";
 import { reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
+import { enablePush } from "./push.js";
 import {
   collection, doc, setDoc, addDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit,
   startAfter, writeBatch, serverTimestamp, Timestamp, onSnapshot
@@ -331,7 +332,7 @@ function orderCard(o) {
   const map = loc.lat != null ? `<a href="https://maps.google.com/?q=${loc.lat},${loc.lng}" target="_blank" rel="noopener">Open map</a>` : "";
   const del = o.deliveryCharge;
   const sub = o.subtotal ?? o.total;
-  const needCall = del >= 60 && !["delivered", "cancelled"].includes(o.status);
+  const needCall = !["delivered", "cancelled"].includes(o.status);
   
   return `
 <article class="order ${esc(o.status)}">
@@ -342,7 +343,7 @@ function orderCard(o) {
   <div class="o-cust"><strong>${esc(o.name)}</strong><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
   <p class="o-addr">${esc(o.address)}, ${esc(o.place)} ${map}</p>
   ${flag}
-  ${needCall ? '<p class="flag">Delivery charge ₹60. Call the customer to confirm the distance</p>' : ""}
+  ${needCall ? `<p class="flag">Delivery charge ₹${del}. Call the customer to confirm the distance and change if needed</p>` : ""}
   ${o.note ? `<p class="o-note"><img class="ico" src="../assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   ${timeline(o)}
@@ -1085,6 +1086,7 @@ $("#logoutBtn").addEventListener("click", logout);
 
 onSession(async s => {
   if (s.user) {
+  enablePush(s.user.uid);
     $("#login").hidden = true;
     $("#dash").hidden = false;
     $("#adminEmail").textContent = s.user.email;

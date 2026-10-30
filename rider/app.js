@@ -3,6 +3,7 @@ import {
   collection, doc, getDoc, updateDoc, getDocs, onSnapshot, query, where, limit, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, logout } from "./auth.js";
+import { enablePush } from "./push.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -248,6 +249,7 @@ $("#year").textContent = new Date().getFullYear();
 
 onSession(s => {
   if (s.user && s.rider) {
+  enablePush(s.user.uid);
     R = s.rider;
     $("#landing").hidden = true;
     $("#dash").hidden = false;
