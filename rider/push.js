@@ -14,7 +14,7 @@ export function enablePush(uid) {
       await navigator.serviceWorker.ready;
       const token = await getToken(getMessaging(app), { vapidKey: VAPID, serviceWorkerRegistration: reg });
       if (token) await updateDoc(doc(db, "users", uid), { fcmTokens: arrayUnion(token) });
-    } catch (e) { console.error("push", e); alert("push: " + (e.code || e.message)); }
+    } catch (e) { console.error("push", e); }
   }, { once: true });
 }
 
