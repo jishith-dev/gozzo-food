@@ -72,3 +72,4 @@ node_modules/
 firestore.rules
 firestore.indexes.json
 storage.rules
+dist/

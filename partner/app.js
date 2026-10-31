@@ -71,7 +71,7 @@ let active = [];
 let history = [];
 let otab = "active";
 
-const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo"><img class="ico" src="../assets/icons/meals.svg" alt="Meals"></span>`;
+const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo"><img class="ico" src="/assets/icons/meals.svg" alt="Meals"></span>`;
 
 function toast(m) {
   const t = $("#toast");
@@ -261,7 +261,7 @@ setInterval(tick, 1000);
 
 function orderCard(o) {
   const loc = o.location || {};
-  const flag = loc.status === "out" ? `<p class="flag"><img class="ico" src="../assets/icons/warning.svg" alt="Warning"> Outside delivery area · ${esc(loc.distanceKm)} km</p>` : loc.status === "denied" ? '<p class="flag soft">Location not shared</p>' : "";
+  const flag = loc.status === "out" ? `<p class="flag"><img class="ico" src="/assets/icons/warning.svg" alt="Warning"> Outside delivery area · ${esc(loc.distanceKm)} km</p>` : loc.status === "denied" ? '<p class="flag soft">Location not shared</p>' : "";
   const map = loc.lat != null ? `<a href="https://maps.google.com/?q=${loc.lat},${loc.lng}" target="_blank" rel="noopener">Open map</a>` : "";
 
   const nx = NEXT[o.status];
@@ -290,7 +290,7 @@ function orderCard(o) {
   <div class="o-cust"><strong>${esc(o.name)}</strong><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
   <p class="o-addr">${esc(o.address)}, ${esc(o.place)} ${map}</p>
   ${flag}
-  ${o.note ? `<p class="o-note"><img class="ico" src="../assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
+  ${o.note ? `<p class="o-note"><img class="ico" src="/assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>` : ""}
   <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
@@ -302,7 +302,7 @@ function renderOrders() {
   const list = (otab === "active" ? active : history).slice().sort(sortNew);
   $("#orderList").innerHTML = list.length
     ? list.map(orderCard).join("")
-    : `<div class="empty"><b>${otab === "active" ? '<img class="ico" src="../assets/icons/orders.svg" alt="orders">' : '<img class="ico" src="../assets/icons/box.svg" alt="Orders">'}</b>${otab === "active" ? "No active orders right now." : "No past orders yet."}</div>`;
+    : `<div class="empty"><b>${otab === "active" ? '<img class="ico" src="/assets/icons/orders.svg" alt="orders">' : '<img class="ico" src="/assets/icons/box.svg" alt="Orders">'}</b>${otab === "active" ? "No active orders right now." : "No past orders yet."}</div>`;
     if (otab === "history" && histMore) $("#orderList").insertAdjacentHTML("beforeend", '<button class="btn btn-ghost" data-more="1" style="width:100%;margin:12px 0">Load more</button>');
 
   const n = active.filter(o => o.status === "placed").length;
@@ -417,7 +417,7 @@ const menu = (() => {
 
     grid.innerHTML = filtered.length
       ? filtered.map(foodCard).join("")
-      : `<div class="empty"><b><img class="ico" src="../assets/icons/meals.svg" alt="Meals"></b>${term ? "No matching foods found." : "No items yet. Tap “Add item” to create your first dish."}</div>`;
+      : `<div class="empty"><b><img class="ico" src="/assets/icons/meals.svg" alt="Meals"></b>${term ? "No matching foods found." : "No items yet. Tap “Add item” to create your first dish."}</div>`;
 
     $("#menuCount").textContent = term
       ? `${filtered.length} matching item${filtered.length === 1 ? "" : "s"} on this page`

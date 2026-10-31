@@ -4,7 +4,7 @@ self.addEventListener("push", e => {
   const d = p.data || p.notification || p;
   e.waitUntil(self.registration.showNotification(d.title || "Gozzo", {
     body: d.body || "",
-    icon: "../assets/android-chrome-192x192.png",
+    icon: "/assets/android-chrome-192x192.png",
     vibrate: [300, 150, 300, 150, 300],
     requireInteraction: true,
     tag: "gozzo-order"

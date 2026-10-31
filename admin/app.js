@@ -73,7 +73,7 @@ let htab = "all";
 let utab = "";
 let modalOrders = [];
 
-const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo"><img class="ico-lg" src="../assets/icons/meals.svg" alt="Meals"></span>`;
+const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo"><img class="ico-lg" src="/assets/icons/meals.svg" alt="Meals"></span>`;
 const when = o => o.createdAt?.toDate?.().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) || "Just now";
 const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""));
 
@@ -171,7 +171,7 @@ function makeList({ col, size, grid, pagerEl, render, empty, order, sort, search
   const sk = Array(4).fill('<div class="sk"><div class="media"></div><div class="body"><i></i><i></i></div></div>').join("");
 
   const draw = () => {
-    grid.innerHTML = s.items.length ? s.items.map(render).join("") : `<div class="empty"><b><img class="ico" src="../assets/icons/folder.svg" alt="Empty"></b>${empty}</div>`;
+    grid.innerHTML = s.items.length ? s.items.map(render).join("") : `<div class="empty"><b><img class="ico" src="/assets/icons/folder.svg" alt="Empty"></b>${empty}</div>`;
     pagerEl.innerHTML = s.page || s.hasNext
       ? `<button data-d="-1" ${s.page ? "" : "disabled"}>‹</button><span>Page ${s.page + 1}</span><button data-d="1" ${s.hasNext ? "" : "disabled"}>›</button>`
       : "";
@@ -337,7 +337,7 @@ function cancelInfo(o) {
 
 function orderCard(o) {
   const loc = o.location || {};
-  const flag = loc.status === "out" ? `<p class="flag"><img class="ico" src="../assets/icons/warning.svg" alt="Warning">Outside delivery area · ${esc(loc.distanceKm)} km</p>` : loc.status === "denied" ? '<p class="flag soft">Location not shared</p>' : "";
+  const flag = loc.status === "out" ? `<p class="flag"><img class="ico" src="/assets/icons/warning.svg" alt="Warning">Outside delivery area · ${esc(loc.distanceKm)} km</p>` : loc.status === "denied" ? '<p class="flag soft">Location not shared</p>' : "";
   const map = loc.lat != null ? `<a href="https://maps.google.com/?q=${loc.lat},${loc.lng}" target="_blank" rel="noopener">Open map</a>` : "";
   const del = o.deliveryCharge;
   const sub = o.subtotal ?? o.total;
@@ -353,7 +353,7 @@ function orderCard(o) {
   <p class="o-addr">${esc(o.address)}, ${esc(o.place)} ${map}</p>
   ${flag}
   ${needCall ? `<p class="flag">Delivery charge ₹${del}. Call the customer to confirm the distance and change if needed</p>` : ""}
-  ${o.note ? `<p class="o-note"><img class="ico" src="../assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
+  ${o.note ? `<p class="o-note"><img class="ico" src="/assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   ${timeline(o)}
   ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>` : ""}
@@ -1052,7 +1052,7 @@ async function doneDeleted(id) {
 }
 
 function renderModalOrders() {
-  $("#omBody").innerHTML = modalOrders.length ? modalOrders.map(orderCard).join("") : '<div class="empty"><b><img class="ico" src="../assets/icons/box.svg" alt="Orders"></b>No orders</div>';
+  $("#omBody").innerHTML = modalOrders.length ? modalOrders.map(orderCard).join("") : '<div class="empty"><b><img class="ico" src="/assets/icons/box.svg" alt="Orders"></b>No orders</div>';
 }
 
 async function showUserOrders(id) {
