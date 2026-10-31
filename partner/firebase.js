@@ -16,3 +16,5 @@ const firebaseConfig = {
 export const app = initializeApp(firebaseConfig, APP_NAME);
 export const auth = getAuth(app);
 export const db = initializeFirestore(app, { experimentalForceLongPolling: true });
+import { getStorage } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-storage.js";
+export const storage = getStorage(app);

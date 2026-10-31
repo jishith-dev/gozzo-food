@@ -71,3 +71,4 @@ node_modules/
 # rules
 firestore.rules
 firestore.indexes.json
+storage.rules
