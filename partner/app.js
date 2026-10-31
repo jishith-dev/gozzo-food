@@ -2,7 +2,7 @@ import { db, storage } from "./firebase.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-storage.js";
 import {
   collection, doc, addDoc, updateDoc, deleteDoc, getDocs, onSnapshot, query, where, limit, startAfter, writeBatch, serverTimestamp, runTransaction, getDoc
-} from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+, orderBy } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, logout } from "./auth.js";
 import { enablePush, disablePush } from "./push.js";
 
@@ -307,6 +307,8 @@ function renderOrders() {
   $("#orderList").innerHTML = list.length
     ? list.map(orderCard).join("")
     : `<div class="empty"><b>${otab === "active" ? '<img class="ico" src="../assets/icons/orders.svg" alt="orders">' : '<img class="ico" src="../assets/icons/box.svg" alt="Orders">'}</b>${otab === "active" ? "No active orders right now." : "No past orders yet."}</div>`;
+    if (otab === "history" && histMore) $("#orderList").insertAdjacentHTML("beforeend", '<button class="btn btn-ghost" data-more="1" style="width:100%;margin:12px 0">Load more</button>');
+
   const n = active.filter(o => o.status === "placed").length;
   syncRing();
   const b = $("#newBadge");
@@ -327,12 +329,38 @@ function listenActive() {
   }, e => { console.error(e); toast("Could not load orders"); });
 }
 
+let histLast = null;
+let histMore = false;
+let histBusy = false;
+
+async function fetchHistory(after) {
+  const parts = [collection(db, "orders"), where("hotelId", "==", H.id), where("status", "in", ["delivered", "cancelled"]), orderBy("createdAt", "desc")];
+  if (after) parts.push(startAfter(after));
+  parts.push(limit(51));
+  const snap = await getDocs(query(...parts));
+  histMore = snap.docs.length > 50;
+  const docs = snap.docs.slice(0, 50);
+  histLast = docs.length ? docs[docs.length - 1] : histLast;
+  return docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
 async function loadHistory() {
   $("#orderList").innerHTML = '<div class="empty">Loading…</div>';
+  histLast = null;
+  histMore = false;
   try {
-    const snap = await getDocs(query(collection(db, "orders"), where("hotelId", "==", H.id), where("status", "in", ["delivered", "cancelled"]), limit(50)));
-    history = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  } catch (e) { console.error(e); toast("Could not load history"); }
+    history = await fetchHistory(null);
+  } catch (e) { console.error(e); toast("Could not load history"); history = []; }
+  renderOrders();
+}
+
+async function loadMoreHistory() {
+  if (histBusy || !histMore) return;
+  histBusy = true;
+  try {
+    history = history.concat(await fetchHistory(histLast));
+  } catch (e) { console.error(e); toast("Could not load more"); }
+  histBusy = false;
   renderOrders();
 }
 
@@ -525,6 +553,7 @@ document.addEventListener("click", async e => {
     $("#histRefresh").hidden = otab !== "history";
     return otab === "history" ? loadHistory() : renderOrders();
   }
+    if ((b = e.target.closest("[data-more]"))) return loadMoreHistory();
   if ((b = e.target.closest("[data-ext]"))) return extendPrep(b.dataset.ext);
   if ((b = e.target.closest("[data-set]"))) return setStatus(b.dataset.set, b.dataset.to);
   if ((b = e.target.closest("[data-edit]"))) return openFood(menu.items().find(f => f.id === b.dataset.edit));
