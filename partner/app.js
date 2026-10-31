@@ -1,4 +1,5 @@
-import { db } from "./firebase.js";
+import { db, storage } from "./firebase.js";
+import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-storage.js";
 import {
   collection, doc, addDoc, updateDoc, deleteDoc, getDocs, onSnapshot, query, where, limit, startAfter, writeBatch, serverTimestamp, runTransaction, getDoc
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
@@ -91,7 +92,7 @@ function resize(file, max = 480) {
       c.height = Math.round(img.height * r);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      res(c.toDataURL("image/jpeg", 0.72));
+      c.toBlob(b => b ? res(b) : rej(new Error("blob")), "image/jpeg", 0.72);
     };
     img.onerror = rej;
     img.src = url;
@@ -99,22 +100,31 @@ function resize(file, max = 480) {
 }
 
 function picker(p) {
-  let val = "";
+  let val = "", blob = null;
   const prev = $(`#${p}Prev`), url = $(`#${p}Url`), file = $(`#${p}File`);
   const show = () => {
-    prev.innerHTML = val ? `<img src="${esc(val)}" alt="">` : "<span>No photo</span>";
-    url.value = val.startsWith("data:") ? "" : val;
+    const src = blob ? URL.createObjectURL(blob) : val;
+    prev.innerHTML = src ? `<img src="${esc(src)}" alt="">` : "<span>No photo</span>";
+    url.value = blob || val.startsWith("data:") ? "" : val;
   };
   file.addEventListener("change", async () => {
     const f = file.files[0];
     if (!f) return;
-    try { val = await resize(f); show(); } catch { toast("Could not read image"); }
+    try { blob = await resize(f); val = ""; show(); } catch { toast("Could not read image"); }
     file.value = "";
   });
-  url.addEventListener("input", () => { val = url.value.trim(); prev.innerHTML = val ? `<img src="${esc(val)}" alt="">` : "<span>No photo</span>"; });
-  $(`#${p}Clear`).addEventListener("click", () => { val = ""; show(); });
+  url.addEventListener("input", () => { blob = null; val = url.value.trim(); prev.innerHTML = val ? `<img src="${esc(val)}" alt="">` : "<span>No photo</span>"; });
+  $(`#${p}Clear`).addEventListener("click", () => { val = ""; blob = null; show(); });
   show();
-  return { get: () => val, set: v => { val = v || ""; show(); } };
+  return {
+    set: v => { val = v || ""; blob = null; show(); },
+    async upload(folder) {
+      if (!blob) return val;
+      const r = ref(storage, `${folder}/${H.id}/${Date.now()}.jpg`);
+      await uploadBytes(r, blob, { contentType: "image/jpeg", cacheControl: "public,max-age=31536000" });
+      return getDownloadURL(r);
+    }
+  };
 }
 
 const foodPic = picker("f");
@@ -455,12 +465,13 @@ async function saveFood() {
     name, description: $("#fDesc").value.trim(), price,
     originalPrice: orig > price ? orig : null,
     category: $("#fCat").value, veg,
-    imageUrl: foodPic.get(), inStock: $("#fStock").checked
+    inStock: $("#fStock").checked
   };
   const btn = $("#foodSave");
   btn.classList.add("loading");
   btn.disabled = true;
   try {
+  data.imageUrl = await foodPic.upload("foods");
     if (editing) await updateDoc(doc(db, "foods", editing.id), { ...data, hotelName: H.name });
     else {
   const hs = await getDoc(doc(db, "hotels", H.id));
@@ -478,14 +489,14 @@ async function saveFood() {
 async function saveProfile() {
   const d = {
     name: $("#pName").value.trim(), cuisine: $("#pCuisine").value.trim(), area: $("#pArea").value.trim(),
-    phone: $("#pPhone").value.trim(), deliveryTime: $("#pTime").value.trim(),
-    imageUrl: profPic.get()
+    phone: $("#pPhone").value.trim(), deliveryTime: $("#pTime").value.trim()
   };
   if (!d.name) return toast("Hotel name is required");
   const btn = $("#saveProfile");
   btn.classList.add("loading");
   btn.disabled = true;
       try {
+      d.imageUrl = await profPic.upload("hotels");
     const oldName = H.name;
     await updateDoc(doc(db, "hotels", H.id), d);
     if (d.name !== oldName) {
