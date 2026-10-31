@@ -1,4 +1,5 @@
-import { auth, db, storage } from "./firebase.js";
+import { auth, db, storage, app } from "./firebase.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-functions.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-storage.js";
 import { reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 import { enablePush, disablePush } from "./push.js";
@@ -12,7 +13,6 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const inr = n => "₹" + Number(n || 0).toLocaleString("en-IN");
 
-/* ---------- Bell ---------- */
 let actx = null;
 let ringTimer = null;
 
@@ -64,8 +64,7 @@ const STATUSES = ["placed", "accepted", "preparing", "ready", "out_for_delivery"
 const LABEL = { placed: "New", accepted: "Accepted", preparing: "Preparing", ready: "Ready", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
 const ACTIVE = STATUSES.slice(0, 5);
 const ROLE = { user: "Customer", hotel: "Hotel", rider: "Rider", admin: "Admin" };
-const TITLES = { dashboard: "Dashboard", orders: "Orders", riders: "Riders", hotels: "Hotels", foods: "Foods", users: "Users", deleted: "Deleted accounts" };
-
+const TITLES = { dashboard: "Dashboard", orders: "Orders", riders: "Riders", hotels: "Hotels", foods: "Foods", users: "Users", deleted: "Deleted accounts", timeouts: "Timeouts", broadcast: "Broadcast" };
 const hotels = new Map();
 const users = new Map();
 const riders = new Map();
@@ -591,6 +590,7 @@ function syncAdminRing() {
   b.hidden = !need.length;
   b.textContent = need.length;
   need.some(o => o.status === "ready") ? startRing() : stopRing();
+  renderTimeouts();
 }
 
 function scheduleLive() {
@@ -644,6 +644,65 @@ async function assignRider(orderId, riderId) {
   } catch (e) { console.error(e); toast("Could not assign rider"); loaders[view](); }
 }
 
+const LIMITS = {
+  placed: { mins: 15, from: "createdAt", label: "Not accepted" },
+  accepted: { mins: 15, from: "acceptedAt", label: "Not started preparing" },
+  preparing: { mins: 30, from: "preparingAt", label: "Not marked ready" }
+};
+
+function overdue() {
+  const now = Date.now();
+  return liveOrders.map(o => {
+    const r = LIMITS[o.status];
+    const start = r && o[r.from]?.toMillis?.();
+    return start && now - start >= r.mins * 60000 ? { o, r, mins: Math.floor((now - start) / 60000) } : null;
+  }).filter(Boolean).sort((a, b) => b.mins - a.mins);
+}
+
+function renderTimeouts() {
+  const list = overdue();
+  const b = $("#toBadge");
+  b.hidden = !list.length;
+  b.textContent = list.length;
+  if (view !== "timeouts") return;
+  $("#timeoutList").innerHTML = list.length ? list.map(({ o, r, mins }) => {
+    const h = hotels.get(o.hotelId);
+    const call = h?.phone ? `<a class="btn btn-ghost sm" href="tel:${esc(h.phone)}">Call hotel</a>` : "";
+    return `
+<article class="order ${esc(o.status)}">
+  <div class="o-head"><b>#${esc(o.id.slice(0, 6).toUpperCase())}</b><span class="pill warn">${esc(r.label)} · ${mins} min</span></div>
+  <p class="o-time">${esc(when(o))} · ${esc(o.hotelName)} · ${LABEL[o.status]}</p>
+  <div class="o-cust"><strong>${esc(o.name)}</strong><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
+  <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
+  <div class="o-acts">${call}<button class="btn btn-ghost sm" data-tocancel="${esc(o.id)}">Cancel order</button></div>
+</article>`;
+  }).join("") : '<div class="empty">No delayed orders right now.</div>';
+}
+setInterval(renderTimeouts, 30000);
+
+const sendBroadcast = httpsCallable(getFunctions(app, "asia-south1"), "broadcast");
+
+$("#bSend").addEventListener("click", async () => {
+  const title = $("#bTitle").value.trim();
+  const body = $("#bBody").value.trim();
+  const audience = $("#bAudience").value;
+  if (!title || !body) return toast("Enter a title and a message");
+  if (!confirm(`Send "${title}" to ${$("#bAudience").selectedOptions[0].textContent}?`)) return;
+  const btn = $("#bSend");
+  btn.classList.add("loading");
+  btn.disabled = true;
+  try {
+    const r = await sendBroadcast({ title, body, audience });
+    toast(`Sent to ${r.data.sent} of ${r.data.devices} devices`);
+    $("#bTitle").value = "";
+    $("#bBody").value = "";
+  } catch (e) {
+    console.error(e);
+    toast(e.code === "functions/resource-exhausted" ? "Wait 30 seconds between broadcasts" : "Could not send");
+  }
+  btn.classList.remove("loading");
+  btn.disabled = false;
+});
 
 const loaders = {
   dashboard: loadDash,
@@ -653,6 +712,8 @@ const loaders = {
   foods: () => lists.foods.reset(filters.foods()),
   users: () => lists.users.reset(filters.users()),
   deleted: loadDeleted,
+  timeouts: async () => renderTimeouts(),
+  broadcast: async () => {},
 };
 
 function setView(v) {
@@ -1032,6 +1093,10 @@ document.addEventListener("click", async e => {
     if (!confirm("Delete this item?")) return;
     try { await deleteDoc(doc(db, "foods", b.dataset.fdel)); toast("Item deleted"); loaders.foods(); }
     catch (err) { console.error(err); toast("Could not delete item"); }
+    return;
+  }
+    if ((b = t.closest("[data-tocancel]"))) {
+    if (confirm("Cancel this order? The customer will see it as cancelled.")) patchOrder(b.dataset.tocancel, "cancelled");
     return;
   }
   if ((b = t.closest("[data-ocharge]"))) return editCharge(b.dataset.ocharge);

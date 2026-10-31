@@ -224,23 +224,19 @@ const AUTO_CANCEL = {
 };
 const cancelling = new Set();
 
+const asked = new Set();
+
 async function autoCancel() {
+  if (document.visibilityState !== "visible") return;
   const now = Date.now();
   for (const o of active) {
     const r = AUTO_CANCEL[o.status];
     const start = r && o[r.from]?.toMillis?.();
     const key = o.id + o.status;
-    if (!start || now - start < r.mins * MIN || cancelling.has(key)) continue;
-    cancelling.add(key);
-    try {
-      await runTransaction(db, async tx => {
-        const ref = doc(db, "orders", o.id);
-        const cur = (await tx.get(ref)).data();
-        if (!cur || cur.status !== o.status) return;   // hotel acted at the last second
-        tx.update(ref, { status: "cancelled", cancelReason: r.why });
-      });
-      toast("Order #" + o.id.slice(0, 6).toUpperCase() + " auto-cancelled");
-    } catch (e) { console.error(e); }
+    if (!start || now - start < r.mins * MIN || asked.has(key)) continue;
+    asked.add(key);
+    if (confirm(`Order #${o.id.slice(0, 6).toUpperCase()} has waited over ${r.mins} min. Cancel it?`)) await setStatus(o.id, "cancelled");
+    break;
   }
 }
 
