@@ -1,4 +1,5 @@
-import { auth, db, SCRIPT_URL } from "./firebase.js";
+import { auth, db, SCRIPT_URL, storage } from "./firebase.js";
+import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-storage.js";
 import { reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 import { enablePush, disablePush } from "./push.js";
 import {
@@ -96,7 +97,7 @@ function resize(file, max = 480) {
       c.height = Math.round(img.height * r);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      res(c.toDataURL("image/jpeg", 0.72));
+      c.toBlob(b => b ? res(b) : rej(new Error("blob")), "image/jpeg", 0.72);
     };
     img.onerror = rej;
     img.src = url;
@@ -104,22 +105,31 @@ function resize(file, max = 480) {
 }
 
 function picker(p) {
-  let val = "";
+  let val = "", blob = null;
   const prev = $(`#${p}Prev`), url = $(`#${p}Url`), file = $(`#${p}File`);
   const show = () => {
-    prev.innerHTML = val ? `<img src="${esc(val)}" alt="">` : "<span>No photo</span>";
-    url.value = val.startsWith("data:") ? "" : val;
+    const src = blob ? URL.createObjectURL(blob) : val;
+    prev.innerHTML = src ? `<img src="${esc(src)}" alt="">` : "<span>No photo</span>";
+    url.value = blob || val.startsWith("data:") ? "" : val;
   };
   file.addEventListener("change", async () => {
     const f = file.files[0];
     if (!f) return;
-    try { val = await resize(f); show(); } catch { toast("Could not read image"); }
+    try { blob = await resize(f); val = ""; show(); } catch { toast("Could not read image"); }
     file.value = "";
   });
-  url.addEventListener("input", () => { val = url.value.trim(); prev.innerHTML = val ? `<img src="${esc(val)}" alt="">` : "<span>No photo</span>"; });
-  $(`#${p}Clear`).addEventListener("click", () => { val = ""; show(); });
+  url.addEventListener("input", () => { blob = null; val = url.value.trim(); prev.innerHTML = val ? `<img src="${esc(val)}" alt="">` : "<span>No photo</span>"; });
+  $(`#${p}Clear`).addEventListener("click", () => { val = ""; blob = null; show(); });
   show();
-  return { get: () => val, set: v => { val = v || ""; show(); } };
+  return {
+    set: v => { val = v || ""; blob = null; show(); },
+    async upload(folder, hotelId) {
+      if (!blob) return val;
+      const r = ref(storage, `${folder}/${hotelId}/${Date.now()}.jpg`);
+      await uploadBytes(r, blob, { contentType: "image/jpeg", cacheControl: "public,max-age=31536000" });
+      return getDownloadURL(r);
+    }
+  };
 }
 
 const hotelPic = picker("h");
@@ -807,19 +817,24 @@ async function saveHotel() {
      lat, lng,
     phone: $("#hPhone").value.trim(), deliveryTime: $("#hTime").value.trim(),
     rating: isNaN(r) ? null : r, ownerUid: $("#hOwner").value.trim(),
-    approved: $("#hApproved").checked, isOpen: $("#hOpen").checked, imageUrl: hotelPic.get()
+    approved: $("#hApproved").checked, isOpen: $("#hOpen").checked
   };
   if (!d.name) return toast("Name is required");
   const btn = $("#hSave");
   btn.classList.add("loading");
   btn.disabled = true;
   try {
-    if (editHotel) {
+        if (editHotel) {
+      d.imageUrl = await hotelPic.upload("hotels", editHotel.id);
       await updateDoc(doc(db, "hotels", editHotel.id), d);
 
       if (d.name !== editHotel.name) await renameFoods(editHotel.id, d.name);
       if (!!editHotel.approved !== d.approved) await syncApproved(editHotel.id, d.approved);
-    } else await addDoc(collection(db, "hotels"), { ...d, createdAt: serverTimestamp() });
+    } else {
+      const nref = doc(collection(db, "hotels"));
+      d.imageUrl = await hotelPic.upload("hotels", nref.id);
+      await setDoc(nref, { ...d, createdAt: serverTimestamp() });
+    }
     $("#hotelModal").classList.remove("open");
     toast("Hotel saved");
     await loadHotels();
@@ -860,12 +875,13 @@ async function saveFood() {
   const d = {
     hotelId: hid, hotelName: hotels.get(hid).name, hotelApproved: hotels.get(hid).approved === true, name, description: $("#fDesc").value.trim(), price,
     originalPrice: orig > price ? orig : null, category: $("#fCat").value, veg,
-    imageUrl: foodPic.get(), inStock: $("#fStock").checked
+     inStock: $("#fStock").checked
   };
   const btn = $("#fSave");
   btn.classList.add("loading");
   btn.disabled = true;
   try {
+    d.imageUrl = await foodPic.upload("foods", hid);
     if (editFood) await updateDoc(doc(db, "foods", editFood.id), d);
     else await addDoc(collection(db, "foods"), { ...d, createdAt: serverTimestamp() });
     $("#foodModal").classList.remove("open");
