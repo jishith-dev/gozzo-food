@@ -3,6 +3,7 @@ import {
   collection, doc, getDoc, getDocs, query, where, orderBy, limit, startAfter, addDoc, serverTimestamp, onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, ready, openAuth, logout, saveProfile } from "./auth.js";
+import { enablePush, disablePush } from "./push.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -534,6 +535,7 @@ async function placeOrderInner() {
     });
     rememberOrder(ref.id);
     if (session.user) saveProfile({ name: d.name, phone: d.phone, place: d.place, address: d.address }).catch(() => {});
+    if (session.user) enablePush(session.user.uid);
     const hotel = cart.hotelName;
     cart = { hotelId: null, hotelName: "", items: {} };
     persist();
@@ -669,7 +671,7 @@ document.addEventListener("click", async e => {
   if ((b = t.closest("[data-cat]"))) { filt.cat = b.dataset.cat; return applyFilters(); }
   if ((b = t.closest("[data-act]"))) {
     $("#acctMenu").classList.remove("open");
-    if (b.dataset.act === "logout") { await logout(); toast("Signed out"); }
+  if (b.dataset.act === "logout") { await disablePush(); await logout(); toast("Signed out"); }
     else openAuth();
     return;
   }
@@ -714,7 +716,10 @@ $("#trRefresh").addEventListener("click", loadTrack);
 $("#trClose").addEventListener("click", () => $("#trOverlay").classList.remove("open"));
 $("#trOverlay").addEventListener("click", e => { if (e.target.id === "trOverlay") e.target.classList.remove("open"); });
 
-onSession(renderAccount);
+onSession(() => {
+  renderAccount();
+  if (session.user && "Notification" in window && Notification.permission === "granted") enablePush(session.user.uid);
+});
 renderAccount();
 renderCart();
 hotelList.reset([["approved", "==", true]]);
