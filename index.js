@@ -1,4 +1,4 @@
-import { db, SCRIPT_URL, SERVICE, PHONE, WHATSAPP } from "./firebase.js";
+import { db, SERVICE, PHONE, WHATSAPP } from "./firebase.js";
 import {
   collection, doc, getDoc, getDocs, query, where, orderBy, limit, startAfter, addDoc, serverTimestamp, onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
@@ -533,32 +533,6 @@ async function placeOrderInner() {
       createdAt: serverTimestamp()
     });
     rememberOrder(ref.id);
-    fetch(SCRIPT_URL, {
-      method: "POST",
-      mode: "no-cors",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        orderId: ref.id,
-        name: d.name,
-        phone: d.phone,
-        address: `${d.address}, ${d.place}`,
-        place: d.place,
-        note: d.note,
-        payment: "COD",
-        hotel: cart.hotelName,
-        userType: session.user ? "user" : "guest",
-
-        items: list.map(i => `${i.name} × ${i.qty} (${inr(i.price * i.qty)})`).join(" | "),
-        subtotal: inr(subtotal),
-        deliveryCharge: deliveryQuote.charge,
-        deliveryDistanceKm: deliveryQuote.distanceKm,
-        total: inr(total),
-
-        locationStatus: geo.status === "out" ? `Outside area (${km} km)` : geo.status === "in" ? `In area (${km} km)` : "Unknown",
-        mapLink: geo.lat == null ? "" : `https://maps.google.com/?q=${geo.lat},${geo.lng}`,
-        timestamp: new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })
-      })
-    }).catch(() => {});
     if (session.user) saveProfile({ name: d.name, phone: d.phone, place: d.place, address: d.address }).catch(() => {});
     const hotel = cart.hotelName;
     cart = { hotelId: null, hotelName: "", items: {} };

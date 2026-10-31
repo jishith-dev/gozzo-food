@@ -1,4 +1,4 @@
-import { auth, db, SCRIPT_URL, storage } from "./firebase.js";
+import { auth, db, storage } from "./firebase.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-storage.js";
 import { reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 import { enablePush, disablePush } from "./push.js";
@@ -709,18 +709,6 @@ async function editCharge(id) {
     if ($("#ordersModal").classList.contains("open")) renderModalOrders();
     toast("Delivery charge updated");
 
-    // sync to Google Sheet 
-    fetch(SCRIPT_URL, {
-      method: "POST",
-      mode: "no-cors",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        orderId: id,
-        deliveryCharge: charge,
-        subtotal: inr(o.subtotal ?? 0),
-        total: inr(data.total)
-      })
-    }).catch(e => console.error("Sheet sync failed", e));
   } catch (e) { console.error(e); toast("Could not update charge"); }
 }
 

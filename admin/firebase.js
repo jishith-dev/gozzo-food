@@ -13,8 +13,6 @@ const firebaseConfig = {
   appId: "1:561603244301:web:efe11ca89c448fc06dc044"
 };
 
-export const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyYFW4Km1ua27ixPIOocASWbEVQHNpKVDCJCCLHlR43I25_COg_7iV8rkCOqUZAGkDCrw/exec";
-
 export const app = initializeApp(firebaseConfig, APP_NAME);
 export const auth = getAuth(app);
 export const db = initializeFirestore(app, { experimentalForceLongPolling: true });
