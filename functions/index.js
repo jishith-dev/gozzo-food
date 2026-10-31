@@ -76,3 +76,62 @@ exports.syncHotelApproval = onDocumentUpdated("hotels/{id}", async (event) => {
   snap.forEach((d) => batch.update(d.ref, {hotelApproved: a}));
   await batch.commit();
 });
+
+const {defineSecret} = require("firebase-functions/params");
+const SHEET_URL = defineSecret("SHEET_URL");
+const SHEET_TOKEN = defineSecret("SHEET_TOKEN");
+const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
+
+async function sheetPost(payload) {
+  try {
+    const res = await fetch(SHEET_URL.value(), {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({...payload, token: SHEET_TOKEN.value()}),
+    });
+    if (!res.ok) console.error("sheet post failed", res.status);
+  } catch (e) {
+    console.error("sheet post error", e);
+  }
+}
+
+exports.sheetNewOrder = onDocumentCreated(
+  {document: "orders/{id}", secrets: [SHEET_URL, SHEET_TOKEN]},
+  async (event) => {
+    const o = event.data.data();
+    const loc = o.location || {};
+    const km = loc.distanceKm;
+    await sheetPost({
+      orderId: event.params.id,
+      name: o.name,
+      phone: o.phone,
+      address: `${o.address}, ${o.place}`,
+      place: o.place,
+      note: o.note || "",
+      payment: "COD",
+      hotel: o.hotelName,
+      userType: o.userType,
+      items: (o.items || []).map((i) => `${i.name} × ${i.qty} (${inr(i.price * i.qty)})`).join(" | "),
+      subtotal: inr(o.subtotal ?? o.total),
+      deliveryCharge: o.deliveryCharge,
+      deliveryDistanceKm: o.deliveryDistanceKm,
+      total: inr(o.total),
+      locationStatus: loc.status === "out" ? `Outside area (${km} km)` : loc.status === "in" ? `In area (${km} km)` : "Unknown",
+      mapLink: loc.lat == null ? "" : `https://maps.google.com/?q=${loc.lat},${loc.lng}`,
+      timestamp: new Date().toLocaleString("en-IN", {timeZone: "Asia/Kolkata"}),
+    });
+  });
+
+exports.sheetChargeUpdate = onDocumentUpdated(
+  {document: "orders/{id}", secrets: [SHEET_URL, SHEET_TOKEN]},
+  async (event) => {
+    const b = event.data.before.data();
+    const a = event.data.after.data();
+    if (a.deliveryCharge === b.deliveryCharge && a.total === b.total) return;
+    await sheetPost({
+      orderId: event.params.id,
+      deliveryCharge: a.deliveryCharge,
+      subtotal: inr(a.subtotal ?? 0),
+      total: inr(a.total),
+    });
+  });
