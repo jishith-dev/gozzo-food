@@ -135,3 +135,55 @@ exports.sheetChargeUpdate = onDocumentUpdated(
       total: inr(a.total),
     });
   });
+
+const {onCall, HttpsError} = require("firebase-functions/v2/https");
+
+exports.broadcast = onCall({region: "asia-south1"}, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in required");
+  const me = await db.doc(`users/${uid}`).get();
+  if (me.data()?.role !== "admin") throw new HttpsError("permission-denied", "Admins only");
+
+  const title = String(request.data?.title || "").trim().slice(0, 65);
+  const body = String(request.data?.body || "").trim().slice(0, 240);
+  const audience = request.data?.audience;
+  const roles = {all: null, customers: "user", partners: "hotel", riders: "rider"};
+  if (!title || !body) throw new HttpsError("invalid-argument", "Title and message are required");
+  if (!Object.hasOwn(roles, audience)) throw new HttpsError("invalid-argument", "Bad audience");
+
+  const meta = db.doc("meta/broadcast");
+  const last = (await meta.get()).data()?.at?.toMillis?.() || 0;
+  if (Date.now() - last < 30000) throw new HttpsError("resource-exhausted", "Wait 30 seconds between broadcasts");
+  await meta.set({at: FieldValue.serverTimestamp(), by: uid, title, audience});
+
+  const role = roles[audience];
+  const snap = role ?
+    await db.collection("users").where("role", "==", role).get() :
+    await db.collection("users").get();
+  const owners = new Map();
+  snap.forEach((d) => {
+    const u = d.data();
+    if (u.blocked || u.deleted) return;
+    (u.fcmTokens || []).forEach((t) => owners.set(t, d.id));
+  });
+  const tokens = [...owners.keys()];
+
+  let sent = 0;
+  for (let i = 0; i < tokens.length; i += 500) {
+    const chunk = tokens.slice(i, i + 500);
+    const res = await getMessaging().sendEachForMulticast({
+      tokens: chunk,
+      data: {title, body},
+      webpush: {headers: {Urgency: "high", TTL: "3600"}},
+    });
+    sent += res.successCount;
+    const dead = [];
+    res.responses.forEach((r, j) => {
+      const c = r.error?.code || "";
+      if (!r.success && (c.includes("not-registered") || c.includes("invalid-argument"))) dead.push(chunk[j]);
+    });
+    await Promise.all(dead.map((t) =>
+      db.doc(`users/${owners.get(t)}`).update({fcmTokens: FieldValue.arrayRemove(t)})));
+  }
+  return {sent, devices: tokens.length};
+});
