@@ -723,7 +723,10 @@ $("#bSend").addEventListener("click", async () => {
   btn.disabled = true;
   try {
     const r = await sendBroadcast({ title, body, audience });
-    toast(`Sent to ${r.data.sent} of ${r.data.devices} devices`);
+    const { sent, devices, guests } = r.data;
+toast(audience === "guests"
+  ? (guests ? "Sent to guest subscribers" : "Could not reach guests")
+  : `Sent to ${sent} of ${devices} devices` + (guests ? " + guests" : ""));
     $("#bTitle").value = "";
     $("#bBody").value = "";
   } catch (e) {
