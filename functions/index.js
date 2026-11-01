@@ -138,6 +138,20 @@ exports.sheetChargeUpdate = onDocumentUpdated(
 
 const {onCall, HttpsError} = require("firebase-functions/v2/https");
 
+exports.guestTopic = onCall({region: "asia-south1"}, async (request) => {
+  const token = String(request.data?.token || "");
+  if (token.length < 100 || token.length > 400) {
+    throw new HttpsError("invalid-argument", "Bad token");
+  }
+  const m = getMessaging();
+  if (request.data?.subscribe === false) {
+    await m.unsubscribeFromTopic(token, "guests");
+  } else {
+    await m.subscribeToTopic(token, "guests");
+  }
+  return {ok: true};
+});
+
 exports.broadcast = onCall({region: "asia-south1"}, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in required");
@@ -147,7 +161,7 @@ exports.broadcast = onCall({region: "asia-south1"}, async (request) => {
   const title = String(request.data?.title || "").trim().slice(0, 65);
   const body = String(request.data?.body || "").trim().slice(0, 240);
   const audience = request.data?.audience;
-  const roles = {all: null, customers: "user", partners: "hotel", riders: "rider"};
+  const roles = {all: null, customers: "user", partners: "hotel", riders: "rider", guests: "guests"};
   if (!title || !body) throw new HttpsError("invalid-argument", "Title and message are required");
   if (!Object.hasOwn(roles, audience)) throw new HttpsError("invalid-argument", "Bad audience");
 
@@ -156,16 +170,18 @@ exports.broadcast = onCall({region: "asia-south1"}, async (request) => {
   if (Date.now() - last < 30000) throw new HttpsError("resource-exhausted", "Wait 30 seconds between broadcasts");
   await meta.set({at: FieldValue.serverTimestamp(), by: uid, title, audience});
 
-  const role = roles[audience];
-  const snap = role ?
-    await db.collection("users").where("role", "==", role).get() :
-    await db.collection("users").get();
   const owners = new Map();
-  snap.forEach((d) => {
-    const u = d.data();
-    if (u.blocked || u.deleted) return;
-    (u.fcmTokens || []).forEach((t) => owners.set(t, d.id));
-  });
+  if (audience !== "guests") {
+    const role = roles[audience];
+    const snap = role ?
+      await db.collection("users").where("role", "==", role).get() :
+      await db.collection("users").get();
+    snap.forEach((d) => {
+      const u = d.data();
+      if (u.blocked || u.deleted) return;
+      (u.fcmTokens || []).forEach((t) => owners.set(t, d.id));
+    });
+  }
   const tokens = [...owners.keys()];
 
   let sent = 0;
@@ -185,5 +201,19 @@ exports.broadcast = onCall({region: "asia-south1"}, async (request) => {
     await Promise.all(dead.map((t) =>
       db.doc(`users/${owners.get(t)}`).update({fcmTokens: FieldValue.arrayRemove(t)})));
   }
-  return {sent, devices: tokens.length};
+
+  let guests = false;
+  if (["all", "customers", "guests"].includes(audience)) {
+    try {
+      await getMessaging().send({
+        topic: "guests",
+        data: {title, body},
+        webpush: {headers: {Urgency: "high", TTL: "3600"}},
+      });
+      guests = true;
+    } catch (e) {
+      console.error("guest topic", e);
+    }
+  }
+  return {sent, devices: tokens.length, guests};
 });

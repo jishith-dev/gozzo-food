@@ -3,7 +3,7 @@ import {
   collection, doc, getDoc, getDocs, query, where, orderBy, limit, startAfter, addDoc, serverTimestamp, onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, ready, openAuth, logout, saveProfile } from "./auth.js";
-import { enablePush, disablePush } from "./push.js";
+import { enablePush, enableGuestPush, disablePush } from "./push.js";
 
 (() => {
   const BOTTOM = 12; 
@@ -674,7 +674,6 @@ function renderAccount() {
   const btn = $("#acctBtn");
   const menu = $("#acctMenu");
   if (session.user) {
-    remindPush();
     const name = session.profile?.name || session.user.displayName || "Account";
     btn.textContent = "Hi, " + name.split(" ")[0];
     menu.innerHTML = `<b>${esc(name)}</b><small>${esc(session.user.email)}</small><button data-act="logout">Sign out</button>`;
@@ -753,7 +752,10 @@ $("#trOverlay").addEventListener("click", e => { if (e.target.id === "trOverlay"
 
 onSession(() => {
   renderAccount();
-  if (session.user && "Notification" in window && Notification.permission === "granted") enablePush(session.user.uid);
+  remindPush();
+  if ("Notification" in window && Notification.permission === "granted") {
+    session.user ? enablePush(session.user.uid) : enableGuestPush();
+  }
 });
 renderAccount();
 renderCart();
@@ -790,13 +792,16 @@ ready.then(async () => {
   }
 });
 
+let pushAsked = false;
 async function remindPush() {
-  if (!session.user || !("Notification" in window)) return;
+  if (pushAsked || !("Notification" in window)) return;
+  pushAsked = true;
 
   if (Notification.permission === "default") {
     const permission = await Notification.requestPermission();
-
-    if (permission === "denied") {
+    if (permission === "granted") {
+      session.user ? enablePush(session.user.uid) : enableGuestPush();
+    } else if (permission === "denied") {
       toast("Enable notifications in Chrome site settings.");
     }
   } else if (Notification.permission === "denied") {

@@ -1,23 +1,46 @@
 import { getMessaging, getToken, deleteToken, isSupported } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-messaging.js";
 import { doc, updateDoc, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-functions.js";
 import { app, auth, db } from "./firebase.js";
 
 const VAPID = "BIXoKTHfr4_z-yWApw-vRclk7kEfCWSqZUGz99H_1Y9KCYX-DXfEaRwf6hd5s3Y01ns6UydMlPZ8BFT_f-taR48";
 
-export function enablePush(uid) {
+const guestTopic = httpsCallable(getFunctions(app, "asia-south1"), "guestTopic");
+
+async function getTok() {
+  if (!(await isSupported())) return null;
+  if ((await Notification.requestPermission()) !== "granted") return null;
+  const reg = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+  await navigator.serviceWorker.ready;
+  return getToken(getMessaging(app), { vapidKey: VAPID, serviceWorkerRegistration: reg });
+}
+
+function onGesture(run) {
   if (!("Notification" in window)) return;
-  const run = async () => {
-    try {
-      if (!(await isSupported())) return;
-      if ((await Notification.requestPermission()) !== "granted") return;
-      const reg = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
-      await navigator.serviceWorker.ready;
-      const token = await getToken(getMessaging(app), { vapidKey: VAPID, serviceWorkerRegistration: reg });
-      if (token) await updateDoc(doc(db, "users", uid), { fcmTokens: arrayUnion(token) });
-    } catch (e) { console.error("push", e); }
-  };
   if (Notification.permission === "granted") run();
   else if (Notification.permission === "default") document.addEventListener("click", run, { once: true });
+}
+
+// signed-in user: token saved on their user doc, removed from guest topic
+export function enablePush(uid) {
+  onGesture(async () => {
+    try {
+      const token = await getTok();
+      if (!token) return;
+      await updateDoc(doc(db, "users", uid), { fcmTokens: arrayUnion(token) });
+      guestTopic({ token, subscribe: false }).catch(() => {});
+    } catch (e) { console.error("push", e); }
+  });
+}
+
+// guest (not signed in): token subscribed to "guests" topic, nothing stored in Firestore
+export function enableGuestPush() {
+  onGesture(async () => {
+    try {
+      const token = await getTok();
+      if (token) await guestTopic({ token, subscribe: true });
+    } catch (e) { console.error("guest push", e); }
+  });
 }
 
 export async function disablePush() {
