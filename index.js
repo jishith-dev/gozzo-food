@@ -5,6 +5,36 @@ import {
 import { session, onSession, ready, openAuth, logout, saveProfile } from "./auth.js";
 import { enablePush, disablePush } from "./push.js";
 
+(() => {
+  const BOTTOM = 12; 
+  const HIDE_DAYS = 3;
+  if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) return;
+  try { if (Date.now() - (+localStorage.getItem("gozzo_install_at") || 0) < HIDE_DAYS * 864e5) return; } catch {}
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  let deferred = null;
+  const bar = document.createElement("div");
+    bar.style.cssText = "position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-family:Poppins,sans-serif";
+  const b = "border:0;border-radius:10px;padding:9px 14px;font:600 13px Poppins,sans-serif;";
+    const card = "background:#fff;color:#1a140d;border-radius:22px;width:min(400px,100%);padding:28px;text-align:center;box-shadow:0 22px 60px rgba(0,0,0,.14);display:flex;flex-direction:column;gap:18px";
+  bar.innerHTML = ios
+    ? `<div style="${card}"><span>Install Gozzo: tap <b>Share</b>, then <b>Add to Home Screen</b></span><button data-x style="${b}background:#1d8c52;color:#fff">Got it</button></div>`
+    : `<div style="${card}"><span>Install the app for faster access and alerts</span><div style="display:flex;gap:10px;justify-content:center"><button data-x style="${b}background:#f0e9db;color:#5a4a38">Not now</button><button data-i style="${b}background:#1d8c52;color:#fff">Install</button></div></div>`;
+  document.body.appendChild(bar);
+  const hide = () => (bar.style.display = "none");
+  bar.querySelector("[data-x]").onclick = () => {
+    try { localStorage.setItem("gozzo_install_at", Date.now()); } catch {}
+    hide();
+  };
+ bar.addEventListener("click", e => { if (e.target === bar) bar.querySelector("[data-x]").click(); });
+  bar.querySelector("[data-i]")?.addEventListener("click", async () => {
+    if (deferred) { deferred.prompt(); await deferred.userChoice; deferred = null; }
+    hide();
+  });
+  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; bar.style.display = "flex"; });
+  window.addEventListener("appinstalled", hide);
+  setTimeout(() => (bar.style.display = "flex"), 1500);
+})();
+
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const inr = n => "₹" + Number(n).toLocaleString("en-IN");
@@ -644,6 +674,7 @@ function renderAccount() {
   const btn = $("#acctBtn");
   const menu = $("#acctMenu");
   if (session.user) {
+    remindPush();
     const name = session.profile?.name || session.user.displayName || "Account";
     btn.textContent = "Hi, " + name.split(" ")[0];
     menu.innerHTML = `<b>${esc(name)}</b><small>${esc(session.user.email)}</small><button data-act="logout">Sign out</button>`;
@@ -671,7 +702,11 @@ document.addEventListener("click", async e => {
   if ((b = t.closest("[data-cat]"))) { filt.cat = b.dataset.cat; return applyFilters(); }
   if ((b = t.closest("[data-act]"))) {
     $("#acctMenu").classList.remove("open");
-  if (b.dataset.act === "logout") { await disablePush(); await logout(); toast("Signed out"); }
+  if (b.dataset.act === "logout") { 
+     await disablePush();
+     await logout();
+     toast("Signed out"); 
+  }
     else openAuth();
     return;
   }
@@ -754,3 +789,17 @@ ready.then(async () => {
     setTimeout(() => { sessionStorage.setItem("gozzo_seen", "1"); openAuth(); }, 1500);
   }
 });
+
+async function remindPush() {
+  if (!session.user || !("Notification" in window)) return;
+
+  if (Notification.permission === "default") {
+    const permission = await Notification.requestPermission();
+
+    if (permission === "denied") {
+      toast("Enable notifications in Chrome site settings.");
+    }
+  } else if (Notification.permission === "denied") {
+    toast("Notifications are blocked. Enable them in Chrome site settings.");
+  }
+}
