@@ -1,9 +1,12 @@
-import { db, SERVICE, PHONE, WHATSAPP } from "./firebase.js";
+import { db, app, SERVICE, PHONE, WHATSAPP } from "./firebase.js";
 import {
   collection, doc, getDoc, getDocs, query, where, orderBy, limit, startAfter, addDoc, serverTimestamp, onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, ready, openAuth, logout, saveProfile } from "./auth.js";
 import { enablePush, enableGuestPush, disablePush } from "./push.js";
+
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-functions.js";
+const placeOrderFn = httpsCallable(getFunctions(app, "asia-south1"), "placeOrder");
 
 (() => {
   const BOTTOM = 12; 
@@ -20,22 +23,26 @@ import { enablePush, enableGuestPush, disablePush } from "./push.js";
     ? `<div style="${card}"><span>Install Gozzo: tap <b>Share</b>, then <b>Add to Home Screen</b></span><button data-x style="${b}background:#1d8c52;color:#fff">Got it</button></div>`
     : `<div style="${card}"><span>Install the app for faster access and alerts</span><div style="display:flex;gap:10px;justify-content:center"><button data-x style="${b}background:#f0e9db;color:#5a4a38">Not now</button><button data-i style="${b}background:#1d8c52;color:#fff">Install</button></div></div>`;
   document.body.appendChild(bar);
-  const hide = () => (bar.style.display = "none");
-  bar.querySelector("[data-x]").onclick = () => {
-    try { localStorage.setItem("gozzo_install_at", Date.now()); } catch {}
-    hide();
-  };
- bar.addEventListener("click", e => { if (e.target === bar) bar.querySelector("[data-x]").click(); });
+    const hide = () => (bar.style.display = "none");
+  const snooze = () => { try { localStorage.setItem("gozzo_install_at", Date.now()); } catch {} };
+
+  bar.querySelector("[data-x]").onclick = () => { snooze(); hide(); };
+  bar.addEventListener("click", e => { if (e.target === bar) bar.querySelector("[data-x]").click(); });
+
   bar.querySelector("[data-i]")?.addEventListener("click", async () => {
+    snooze();
     if (deferred) { deferred.prompt(); await deferred.userChoice; deferred = null; }
     hide();
   });
+
   window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; bar.style.display = "flex"; });
-  window.addEventListener("appinstalled", hide);
-  setTimeout(() => (bar.style.display = "flex"), 1500);
+  window.addEventListener("appinstalled", () => { snooze(); hide(); });
+
+  if (ios) setTimeout(() => (bar.style.display = "flex"), 1500);
 })();
 
 const $ = (s, r = document) => r.querySelector(s);
+let pushAsked = false;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const inr = n => "₹" + Number(n).toLocaleString("en-IN");
 
@@ -227,9 +234,6 @@ async function runSearch() {
     const data = await getSearchData();
     if (version !== searchVersion) return;
 
-    await loadClosed();
-    if (version !== searchVersion) return;
-
     const matches = value => normalize(value).includes(term);
 
     const hotels = data.hotels.filter(h =>
@@ -319,6 +323,7 @@ function change(id, d) {
       if (!confirm(`Your cart has items from ${cart.hotelName}. Start a new cart with ${f.hotelName}?`)) return;
       cart = { hotelId: null, hotelName: "", items: {} };
     }
+    if (Object.keys(cart.items).length >= 10) return toast("You can add up to 10 different items per order");
     cart.hotelId = f.hotelId;
     cart.hotelName = f.hotelName;
     it = cart.items[id] = { id, name: f.name, price: f.price, qty: 0, imageUrl: f.imageUrl || "", emoji: f.emoji || "" };
@@ -425,8 +430,9 @@ function renderSummary() {
     + `<div><span>Item subtotal</span><span>${inr(subtotal)}</span></div>`
     + `<div><span>Delivery charge</span><span>${q.charge === 0 ? "FREE" : inr(q.charge)}</span></div>`
     + `<div class="t"><span>Total · ${esc(cart.hotelName)}</span><strong>${inr(subtotal + q.charge)}</strong></div>`;
-    if (q.charge >= OVER_RANGE_CHARGE)
+    if (q.charge >= OVER_RANGE_CHARGE) {
   $("#coSummary").insertAdjacentHTML("beforeend", `<p class="far-note">~${q.distanceKm?.toFixed(1) ?? "?"} km away (approx). Delivery not guaranteed. We'll call you to confirm, and the delivery charge may be adjusted.</p>`);
+    }
 }
 
 async function refreshQuote(forceLocate = false) {
@@ -544,25 +550,15 @@ async function placeOrderInner() {
   const total = subtotal + deliveryQuote.charge;
   const km = geo.km == null ? null : +geo.km.toFixed(1);
   try {
-    const ref = await addDoc(collection(db, "orders"), {
-      ...d,
-      payment: "COD",
-      userId: session.user?.uid || null,
-      email: session.user?.email || null,
-      userType: session.user ? "user" : "guest",
-      hotelId: cart.hotelId,
-      hotelName: cart.hotelName,
-
-      items: list.map(({ id, name, price, qty }) => ({ id, name, price, qty })),
-      subtotal,
-      deliveryCharge: deliveryQuote.charge,
-      deliveryDistanceKm: deliveryQuote.distanceKm,
-      total,
-      status: "placed",
-
-      location: { status: geo.status, distanceKm: km, lat: geo.lat, lng: geo.lng, confirmed: geo.confirmed },
-      createdAt: serverTimestamp()
-    });
+    const res = await placeOrderFn({
+  ...d,
+  hotelId: cart.hotelId,
+  items: list.map(({ id, qty }) => ({ id, qty })),
+  deliveryCharge: deliveryQuote.charge,
+  deliveryDistanceKm: deliveryQuote.distanceKm,
+  location: { status: geo.status, distanceKm: km, lat: geo.lat, lng: geo.lng, confirmed: geo.confirmed }
+});
+const ref = { id: res.data.id };
     rememberOrder(ref.id);
     if (session.user) saveProfile({ name: d.name, phone: d.phone, place: d.place, address: d.address }).catch(() => {});
     if (session.user) enablePush(session.user.uid);
@@ -575,9 +571,10 @@ async function placeOrderInner() {
     $("#coForm").hidden = true;
     $("#coDone").hidden = false;
   } catch (e) {
-    console.error(e);
-    toast("Could not place order. Please try again");
-  }
+  console.error(e);
+  const show = ["functions/invalid-argument", "functions/failed-precondition", "functions/permission-denied"];
+  toast(show.includes(e.code) ? e.message : "Could not place order. Please try again");
+}
 }
 
 const geo = { status: "idle", km: null, lat: null, lng: null, confirmed: false };
@@ -792,19 +789,19 @@ ready.then(async () => {
   }
 });
 
-let pushAsked = false;
-async function remindPush() {
+function remindPush() {
   if (pushAsked || !("Notification" in window)) return;
   pushAsked = true;
 
-  if (Notification.permission === "default") {
-    const permission = await Notification.requestPermission();
-    if (permission === "granted") {
-      session.user ? enablePush(session.user.uid) : enableGuestPush();
-    } else if (permission === "denied") {
-      toast("Enable notifications in Chrome site settings.");
-    }
-  } else if (Notification.permission === "denied") {
+  if (Notification.permission === "denied") {
     toast("Notifications are blocked. Enable them in Chrome site settings.");
+    return;
+  }
+  if (Notification.permission === "default") {
+    document.addEventListener("click", async () => {
+      if (await Notification.requestPermission() === "granted") {
+        session.user ? enablePush(session.user.uid) : enableGuestPush();
+      }
+    }, { once: true });
   }
 }

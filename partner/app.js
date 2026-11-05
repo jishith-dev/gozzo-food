@@ -21,19 +21,22 @@ import { enablePush, disablePush } from "./push.js";
     ? `<div style="${card}"><span>Install Gozzo: tap <b>Share</b>, then <b>Add to Home Screen</b></span><button data-x style="${b}background:#1d8c52;color:#fff">Got it</button></div>`
     : `<div style="${card}"><span>Install the app for faster access and alerts</span><div style="display:flex;gap:10px;justify-content:center"><button data-x style="${b}background:#f0e9db;color:#5a4a38">Not now</button><button data-i style="${b}background:#1d8c52;color:#fff">Install</button></div></div>`;
   document.body.appendChild(bar);
-  const hide = () => (bar.style.display = "none");
-  bar.querySelector("[data-x]").onclick = () => {
-    try { localStorage.setItem("gozzo_install_at", Date.now()); } catch {}
-    hide();
-  };
- bar.addEventListener("click", e => { if (e.target === bar) bar.querySelector("[data-x]").click(); });
+    const hide = () => (bar.style.display = "none");
+  const snooze = () => { try { localStorage.setItem("gozzo_install_at", Date.now()); } catch {} };
+
+  bar.querySelector("[data-x]").onclick = () => { snooze(); hide(); };
+  bar.addEventListener("click", e => { if (e.target === bar) bar.querySelector("[data-x]").click(); });
+
   bar.querySelector("[data-i]")?.addEventListener("click", async () => {
+    snooze();
     if (deferred) { deferred.prompt(); await deferred.userChoice; deferred = null; }
     hide();
   });
+
   window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; bar.style.display = "flex"; });
-  window.addEventListener("appinstalled", hide);
-  setTimeout(() => (bar.style.display = "flex"), 1500);
+  window.addEventListener("appinstalled", () => { snooze(); hide(); });
+
+  if (ios) setTimeout(() => (bar.style.display = "flex"), 1500);
 })();
 
 const $ = s => document.querySelector(s);
@@ -265,7 +268,7 @@ async function autoCancel() {
     const key = o.id + o.status;
     if (!start || now - start < r.mins * MIN || asked.has(key)) continue;
     asked.add(key);
-    if (confirm(`Order #${o.id.slice(0, 6).toUpperCase()} has waited over ${r.mins} min. Cancel it?`)) await setStatus(o.id, "cancelled");
+    if (confirm(`Order #${o.id.slice(0, 6).toUpperCase()} has waited over ${r.mins} min. Cancel it?`)) await setStatus(o.id, "cancelled", r.why);
     break;
   }
 }
@@ -392,10 +395,10 @@ async function loadMoreHistory() {
 
 const STAMP = { accepted: "acceptedAt", preparing: "preparingAt", ready: "readyAt" };
 
-async function setStatus(id, status) {
+async function setStatus(id, status, auto = "") {
   const data = { status };
   if (status === "cancelled") {
-    const r = (prompt("Reason for rejecting (e.g. Item not available, Kitchen closed, Too busy, Out of stock, Cannot deliver to this area):") || "").trim();
+    const r = auto || (prompt("Reason for rejecting (e.g. Item not available, Kitchen closed, Too busy, Out of stock, Cannot deliver to this area):") || "").trim();
     if (!r) return toast("Reject reason is required");
     data.cancelReason = r.slice(0, 200);
     data.cancelledBy = "hotel";
@@ -622,12 +625,12 @@ $("#logoutBtn").addEventListener("click", async () => { await disablePush(); log
 $("#year").textContent = new Date().getFullYear();
 
 onSession(s => {
-  if (s.user && s.hotel) { 
-  remindPush();
-  enablePush(s.user.uid);
-     H = s.hotel; showDash(); 
-  }
-  else showLanding();
+  if (s.user && s.hotel) {
+    H = s.hotel;
+    remindPush();
+    enablePush(s.user.uid);
+    showDash();
+  } else showLanding();
 });
 
 $("#foodSearch").addEventListener("input", () => {
@@ -642,16 +645,7 @@ $("#foodSearchClear").addEventListener("click", () => {
   $("#foodSearch").focus();
 });
 
-async function remindPush() {
-  if (!session.user || !("Notification" in window)) return;
-
-  if (Notification.permission === "default") {
-    const permission = await Notification.requestPermission();
-
-    if (permission === "denied") {
-      toast("Enable notifications in Chrome site settings.");
-    }
-  } else if (Notification.permission === "denied") {
+function remindPush() {
+  if ("Notification" in window && Notification.permission === "denied")
     toast("Notifications are blocked. Enable them in Chrome site settings.");
-  }
 }

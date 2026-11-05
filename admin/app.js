@@ -24,19 +24,22 @@ import { session, onSession, logout, note } from "./auth.js";
     ? `<div style="${card}"><span>Install Gozzo: tap <b>Share</b>, then <b>Add to Home Screen</b></span><button data-x style="${b}background:#1d8c52;color:#fff">Got it</button></div>`
     : `<div style="${card}"><span>Install the app for faster access and alerts</span><div style="display:flex;gap:10px;justify-content:center"><button data-x style="${b}background:#f0e9db;color:#5a4a38">Not now</button><button data-i style="${b}background:#1d8c52;color:#fff">Install</button></div></div>`;
   document.body.appendChild(bar);
-  const hide = () => (bar.style.display = "none");
-  bar.querySelector("[data-x]").onclick = () => {
-    try { localStorage.setItem("gozzo_install_at", Date.now()); } catch {}
-    hide();
-  };
- bar.addEventListener("click", e => { if (e.target === bar) bar.querySelector("[data-x]").click(); });
+    const hide = () => (bar.style.display = "none");
+  const snooze = () => { try { localStorage.setItem("gozzo_install_at", Date.now()); } catch {} };
+
+  bar.querySelector("[data-x]").onclick = () => { snooze(); hide(); };
+  bar.addEventListener("click", e => { if (e.target === bar) bar.querySelector("[data-x]").click(); });
+
   bar.querySelector("[data-i]")?.addEventListener("click", async () => {
+    snooze();
     if (deferred) { deferred.prompt(); await deferred.userChoice; deferred = null; }
     hide();
   });
+
   window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; bar.style.display = "flex"; });
-  window.addEventListener("appinstalled", hide);
-  setTimeout(() => (bar.style.display = "flex"), 1500);
+  window.addEventListener("appinstalled", () => { snooze(); hide(); });
+
+  if (ios) setTimeout(() => (bar.style.display = "flex"), 1500);
 })();
 
 const $ = s => document.querySelector(s);
@@ -196,7 +199,7 @@ $("#pwInput").addEventListener("keydown", e => { if (e.key === "Enter") pwConfir
 $("#pwCancel").addEventListener("click", () => { closePw(); pwRes?.(false); });
 
 
-function makeList({ col, size, grid, pagerEl, render, empty, order, sort, searchEl, searchFields }) {
+function makeList({ col, size, grid, pagerEl, render, empty, order, sort, searchEl, searchFields, searchCap }) {
   const s = { filters: [], cursors: [null], page: 0, items: [], hasNext: false, noOrder: false };
   const sk = Array(4).fill('<div class="sk"><div class="media"></div><div class="body"><i></i><i></i></div></div>').join("");
 
@@ -223,7 +226,11 @@ function makeList({ col, size, grid, pagerEl, render, empty, order, sort, search
     if (term) {
       try {
         const parts = [collection(db, col), ...s.filters.map(f => where(...f))];
-        const snap = await getDocs(query(...parts));
+if (searchCap) {
+  if (order) parts.push(orderBy(...order));
+  parts.push(limit(searchCap));
+}
+const snap = await getDocs(query(...parts));
 
         let results = snap.docs
           .map(d => ({ id: d.id, ...d.data() }))
@@ -453,6 +460,7 @@ function userRow(u) {
 const lists = {
   orders: makeList({
     col: "orders",
+    searchCap: 500,
     size: 10,
     grid: $("#orderList"),
     pagerEl: $("#orderPager"),
@@ -766,6 +774,8 @@ function setHtab(t) {
   document.querySelectorAll("[data-htab]").forEach(b => b.classList.toggle("on", b.dataset.htab === t && b.closest("#hTabs")));
 }
 
+const STAMP = { accepted: "acceptedAt", preparing: "preparingAt", ready: "readyAt", delivered: "deliveredAt" };
+
 async function patchOrder(id, status) {
   const data = { status };
   if (status === "cancelled") {
@@ -778,12 +788,17 @@ async function patchOrder(id, status) {
     data.cancelReason = r.slice(0, 200);
     data.cancelledBy = "admin";
   }
+  if (STAMP[status]) data[STAMP[status]] = serverTimestamp();
+  if (status === "preparing") data.prepExtensions = 0;
   try {
     await updateDoc(doc(db, "orders", id), data);
-    [lists.orders.items(), modalOrders].forEach(l => { const o = l.find(x => x.id === id); if (o) Object.assign(o, data); });
-    lists.orders.redraw();
-    if ($("#ordersModal").classList.contains("open")) renderModalOrders();
     toast("Order updated");
+    if ($("#ordersModal").classList.contains("open")) {
+      const o = modalOrders.find(x => x.id === id);
+      if (o) o.status = status;
+      renderModalOrders();
+    }
+    lists.orders.load(true);
     if (view === "dashboard") loadDash();
   } catch (e) { console.error(e); toast("Could not update order"); loaders[view](); }
 }
@@ -795,7 +810,8 @@ async function editCharge(id) {
   if (input === null) return;
   const charge = Number(input);
   if (!Number.isFinite(charge) || charge < 0) return toast("Enter a valid amount");
-  const data = { deliveryCharge: charge, total: (o.subtotal ?? 0) + charge };
+  const base = o.subtotal ?? (o.total - (o.deliveryCharge || 0));
+  const data = { deliveryCharge: charge, total: base + charge };
   try {
     await updateDoc(doc(db, "orders", id), data);
     [lists.orders.items(), modalOrders].forEach(l => { const x = l.find(y => y.id === id); if (x) Object.assign(x, data); });
@@ -824,7 +840,6 @@ async function toggleApprove(id) {
   const v = !h.approved;
   try {
     await updateDoc(doc(db, "hotels", id), { approved: v });
-    await syncApproved(id, v);
     h.approved = v;
     toast(v ? "Hotel approved" : "Hotel unapproved");
     loaders[view]();
@@ -911,7 +926,6 @@ async function saveHotel() {
       await updateDoc(doc(db, "hotels", editHotel.id), d);
 
       if (d.name !== editHotel.name) await renameFoods(editHotel.id, d.name);
-      if (!!editHotel.approved !== d.approved) await syncApproved(editHotel.id, d.approved);
     } else {
       const nref = doc(collection(db, "hotels"));
       d.imageUrl = await hotelPic.upload("hotels", nref.id);
@@ -1030,7 +1044,7 @@ async function delUser(id) {
       email: u.email || "", name: u.name || "", role: u.role || "user",
       deletedAt: serverTimestamp(), deletedBy: session.user.email || ""
     });
-    await updateDoc(doc(db, "users", id), { blocked: true, deleted: true, phone: "", place: "", address: "" });
+    await updateDoc(doc(db, "users", id), { blocked: true, deleted: true, phone: "", place: "", address: "" , fcmTokens: []});
     if (u.role === "rider") await deleteDoc(doc(db, "riders", id)).catch(() => {});
     showDeleted(u);
     refreshDelBadge();
@@ -1229,17 +1243,7 @@ const searchTimers = {};
   });
 });
 
-async function remindPush() {
-  if (!session.user || !("Notification" in window)) return;
-
-  if (Notification.permission === "default") {
-    const permission = await Notification.requestPermission();
-
-    if (permission === "denied") {
-      toast("Enable notifications in Chrome site settings.");
-    }
-  } else if (Notification.permission === "denied") {
+function remindPush() {
+  if ("Notification" in window && Notification.permission === "denied")
     toast("Notifications are blocked. Enable them in Chrome site settings.");
-  }
 }
-

@@ -152,6 +152,86 @@ exports.guestTopic = onCall({region: "asia-south1"}, async (request) => {
   return {ok: true};
 });
 
+exports.placeOrder = onCall({region: "asia-south1"}, async (request) => {
+  const MAX_ITEMS = 10;
+  const d = request.data || {};
+  const bad = (m) => { throw new HttpsError("invalid-argument", m); };
+  const str = (v, min, max, m) => {
+    const s = String(v ?? "").trim();
+    if (s.length < min || s.length > max) bad(m);
+    return s;
+  };
+  const num = (v) => (Number.isFinite(v) ? v : null);
+
+  const name = str(d.name, 1, 100, "Enter your name");
+  const phone = str(d.phone, 10, 20, "Enter a valid phone number");
+  const place = str(d.place, 0, 100, "Place is too long");
+  const address = str(d.address, 1, 500, "Address is too long (max 500 characters)");
+  const note = str(d.note, 0, 300, "Note is too long (max 300 characters)");
+
+  let userId = null; let email = null; let userType = "guest";
+  if (request.auth) {
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("permission-denied", "Verify your email first");
+    }
+    const u = (await db.doc(`users/${request.auth.uid}`).get()).data();
+    if (u?.blocked || u?.deleted) throw new HttpsError("permission-denied", "This account is blocked");
+    userId = request.auth.uid;
+    email = request.auth.token.email || null;
+    userType = "user";
+  }
+
+  const hotelId = String(d.hotelId || "");
+  if (!hotelId) bad("Hotel not found");
+  const hs = await db.doc(`hotels/${hotelId}`).get();
+  if (!hs.exists) bad("Hotel not found");
+  const h = hs.data();
+  if (h.approved !== true || h.isOpen === false) {
+    throw new HttpsError("failed-precondition", `${h.name} is closed right now`);
+  }
+
+  const cart = Array.isArray(d.items) ? d.items : [];
+  if (!cart.length || cart.length > MAX_ITEMS) bad(`You can order up to ${MAX_ITEMS} different items`);
+  const qtyById = new Map();
+  for (const i of cart) {
+    const qty = Number(i?.qty);
+    if (!i?.id || !Number.isInteger(qty) || qty < 1 || qty > 20) bad("Invalid item quantity");
+    qtyById.set(String(i.id), (qtyById.get(String(i.id)) || 0) + qty);
+  }
+  const snaps = await db.getAll(...[...qtyById.keys()].map((id) => db.doc(`foods/${id}`)));
+  const items = [];
+  let subtotal = 0;
+  for (const s of snaps) {
+    if (!s.exists || s.data().hotelId !== hotelId) bad("An item is no longer available");
+    const f = s.data();
+    if (f.inStock !== true) throw new HttpsError("failed-precondition", `${f.name} is sold out`);
+    const qty = qtyById.get(s.id);
+    items.push({id: s.id, name: f.name, price: f.price, qty});
+    subtotal += f.price * qty;
+  }
+
+  const deliveryCharge = Number(d.deliveryCharge);
+  if (!Number.isFinite(deliveryCharge) || deliveryCharge < 0 || deliveryCharge > 60) bad("Invalid delivery charge");
+  const total = subtotal + deliveryCharge;
+  if (total <= 0 || total > 200000) bad("Invalid order total");
+
+  const loc = d.location || {};
+  const location = {
+    status: ["idle", "in", "out", "denied"].includes(loc.status) ? loc.status : "idle",
+    distanceKm: num(loc.distanceKm), lat: num(loc.lat), lng: num(loc.lng), confirmed: loc.confirmed === true,
+  };
+
+  const ref = await db.collection("orders").add({
+    name, phone, place, address, note, payment: "COD",
+    userId, email, userType,
+    hotelId, hotelName: h.name,
+    items, subtotal, deliveryCharge, deliveryDistanceKm: num(d.deliveryDistanceKm), total,
+    status: "placed", location,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  return {id: ref.id};
+});
+
 exports.broadcast = onCall({region: "asia-south1"}, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in required");

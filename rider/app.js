@@ -1,6 +1,6 @@
 import { db } from "./firebase.js";
 import {
-  collection, doc, getDoc, updateDoc, getDocs, onSnapshot, query, where, limit, serverTimestamp
+  collection, doc, getDoc, updateDoc, getDocs, onSnapshot, query, where, limit, serverTimestamp, orderBy
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, logout } from "./auth.js";
 import { enablePush, disablePush } from "./push.js";
@@ -20,19 +20,22 @@ import { enablePush, disablePush } from "./push.js";
     ? `<div style="${card}"><span>Install Gozzo: tap <b>Share</b>, then <b>Add to Home Screen</b></span><button data-x style="${b}background:#1d8c52;color:#fff">Got it</button></div>`
     : `<div style="${card}"><span>Install the app for faster access and alerts</span><div style="display:flex;gap:10px;justify-content:center"><button data-x style="${b}background:#f0e9db;color:#5a4a38">Not now</button><button data-i style="${b}background:#1d8c52;color:#fff">Install</button></div></div>`;
   document.body.appendChild(bar);
-  const hide = () => (bar.style.display = "none");
-  bar.querySelector("[data-x]").onclick = () => {
-    try { localStorage.setItem("gozzo_install_at", Date.now()); } catch {}
-    hide();
-  };
- bar.addEventListener("click", e => { if (e.target === bar) bar.querySelector("[data-x]").click(); });
+    const hide = () => (bar.style.display = "none");
+  const snooze = () => { try { localStorage.setItem("gozzo_install_at", Date.now()); } catch {} };
+
+  bar.querySelector("[data-x]").onclick = () => { snooze(); hide(); };
+  bar.addEventListener("click", e => { if (e.target === bar) bar.querySelector("[data-x]").click(); });
+
   bar.querySelector("[data-i]")?.addEventListener("click", async () => {
+    snooze();
     if (deferred) { deferred.prompt(); await deferred.userChoice; deferred = null; }
     hide();
   });
+
   window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; bar.style.display = "flex"; });
-  window.addEventListener("appinstalled", hide);
-  setTimeout(() => (bar.style.display = "flex"), 1500);
+  window.addEventListener("appinstalled", () => { snooze(); hide(); });
+
+  if (ios) setTimeout(() => (bar.style.display = "flex"), 1500);
 })();
 
 const $ = s => document.querySelector(s);
@@ -186,6 +189,8 @@ function renderActive() {
   active.some(o => o.status === "ready" && !snoozed(o.id)) ? startRing() : stopRing();
 }
 
+const mine = new Set();
+
 function listen() {
   unsub?.();
   let first = true;
@@ -194,6 +199,7 @@ function listen() {
     active = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     await loadHotels(active);
     if (!first && snap.docChanges().some(c => c.type === "added")) toast("New delivery assigned");
+    if (!first && snap.docChanges().some(c => c.type === "removed" && !mine.has(c.doc.id))) toast("A delivery was cancelled or reassigned");
     first = false;
     renderActive();
   }, e => { console.error(e); toast("Could not load orders"); });
@@ -202,7 +208,7 @@ function listen() {
 async function loadHistory() {
   $("#histList").innerHTML = '<div class="empty">Loading…</div>';
   try {
-    const snap = await getDocs(query(collection(db, "orders"), where("riderId", "==", R.id), where("status", "in", ["delivered", "cancelled"]), limit(50)));
+    const snap = await getDocs(query(collection(db, "orders"), where("riderId", "==", R.id), where("status", "in", ["delivered", "cancelled"]), orderBy("createdAt", "desc"), limit(50)));
     history = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.deliveredAt?.seconds || b.createdAt?.seconds || 0) - (a.deliveredAt?.seconds || a.createdAt?.seconds || 0));
     await loadHotels(history);
   } catch (e) { console.error(e); toast("Could not load history"); history = []; }
@@ -215,6 +221,7 @@ async function loadHistory() {
 }
 
 async function setStatus(id, data, ok) {
+  mine.add(id); 
   try {
     await updateDoc(doc(db, "orders", id), data);
     toast(ok);
@@ -299,18 +306,7 @@ onSession(s => {
   }
 });
 
-async function remindPush() {
-  if (!session.user || !("Notification" in window)) return;
-
-  if (Notification.permission === "default") {
-    const permission = await Notification.requestPermission();
-
-    if (permission === "denied") {
-      toast("Enable notifications in Chrome site settings.");
-    }
-  } else if (Notification.permission === "denied") {
+function remindPush() {
+  if ("Notification" in window && Notification.permission === "denied")
     toast("Notifications are blocked. Enable them in Chrome site settings.");
-  }
 }
-
-

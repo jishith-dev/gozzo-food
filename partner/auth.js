@@ -52,18 +52,29 @@ document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", 
   $("#authCard").scrollIntoView({ behavior: "smooth", block: "center" });
 }));
 
+const retry = async (fn, tries = 3) => {
+  for (let i = 1; ; i++) {
+    try { return await fn(); }
+    catch (e) { if (i >= tries) throw e; await new Promise(r => setTimeout(r, 1500 * i)); }
+  }
+};
+
 onAuthStateChanged(auth, async u => {
   session.user = null;
   session.hotel = null;
   if (u && u.emailVerified) {
     try {
-      const us = await getDoc(doc(db, "users", u.uid));
+      const us = await retry(() => getDoc(doc(db, "users", u.uid)));
       if (!us.exists() || us.data().role !== "hotel") {
         await signOut(auth);
         note("This is not a hotel account. Use the customer site to order food.");
         return listener(session);
       }
-      const hs = await getDocs(query(collection(db, "hotels"), where("ownerUid", "==", u.uid), limit(1)));
+      const hs = await retry(async () => {
+        const r = await getDocs(query(collection(db, "hotels"), where("ownerUid", "==", u.uid), limit(1)));
+        if (r.metadata.fromCache) throw new Error("offline");
+        return r;
+      });
       if (hs.empty) {
         await signOut(auth);
         note("Hotel profile not found. Contact support.");
@@ -73,8 +84,8 @@ onAuthStateChanged(auth, async u => {
       session.hotel = { id: hs.docs[0].id, ...hs.docs[0].data() };
     } catch (e) {
       console.error(e);
-      await signOut(auth);
-      note("Could not load your account. Try again.");
+      note("Could not load your account. Check your connection.");
+      addEventListener("online", () => location.reload(), { once: true });
     }
   }
   listener(session);

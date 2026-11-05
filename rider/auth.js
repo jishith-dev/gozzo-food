@@ -50,13 +50,21 @@ document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", 
   $("#authCard").scrollIntoView({ behavior: "smooth", block: "center" });
 }));
 
+const retry = async (fn, tries = 3) => {
+  for (let i = 1; ; i++) {
+    try { return await fn(); }
+    catch (e) { if (i >= tries) throw e; await new Promise(r => setTimeout(r, 1500 * i)); }
+  }
+};
+
 onAuthStateChanged(auth, async u => {
   session.user = null;
   session.rider = null;
   if (u && u.emailVerified) {
     try {
-      const us = await getDoc(doc(db, "users", u.uid));
-      const rs = await getDoc(doc(db, "riders", u.uid));
+      const [us, rs] = await retry(() => Promise.all([
+        getDoc(doc(db, "users", u.uid)), getDoc(doc(db, "riders", u.uid))
+      ]));
       if (!us.exists() || us.data().role !== "rider" || !rs.exists()) {
         await signOut(auth);
         note("This is not a rider account.");
@@ -66,8 +74,8 @@ onAuthStateChanged(auth, async u => {
       session.rider = { id: rs.id, ...rs.data() };
     } catch (e) {
       console.error(e);
-      await signOut(auth);
-      note("Could not load your account. Try again.");
+      note("Could not load your account. Check your connection.");
+      addEventListener("online", () => location.reload(), { once: true });
     }
   }
   listener(session);
