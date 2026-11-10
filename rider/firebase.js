@@ -20,5 +20,6 @@ initializeAppCheck(app, {
   provider: new ReCaptchaEnterpriseProvider("6LcJhxEuAAAAABPZX5dE6Fs4e0Tv4DDE3qyOX-CK"),
   isTokenAutoRefreshEnabled: true
 });
+
 export const auth = getAuth(app);
 export const db = initializeFirestore(app, { experimentalForceLongPolling: true });
