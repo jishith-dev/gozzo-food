@@ -57,7 +57,16 @@ const retry = async (fn, tries = 3) => {
   }
 };
 
+const hideBoot = () => {
+  const boot = document.getElementById("boot");
+  if (boot) { boot.classList.add("hide"); setTimeout(() => boot.remove(), 300); }
+};
+
 onAuthStateChanged(auth, async u => {
+  const done = () => {
+    try { listener(session); }
+    finally { hideBoot(); }
+  };
   session.user = null;
   session.rider = null;
   if (u && u.emailVerified) {
@@ -68,7 +77,7 @@ onAuthStateChanged(auth, async u => {
       if (!us.exists() || us.data().role !== "rider" || !rs.exists()) {
         await signOut(auth);
         note("This is not a rider account.");
-        return listener(session);
+        return done();
       }
       session.user = u;
       session.rider = { id: rs.id, ...rs.data() };
@@ -78,7 +87,7 @@ onAuthStateChanged(auth, async u => {
       addEventListener("online", () => location.reload(), { once: true });
     }
   }
-  listener(session);
+  done();
 });
 
 $("#authForgot").addEventListener("click", async () => {

@@ -59,7 +59,16 @@ const retry = async (fn, tries = 3) => {
   }
 };
 
+const hideBoot = () => {
+  const boot = document.getElementById("boot");
+  if (boot) { boot.classList.add("hide"); setTimeout(() => boot.remove(), 300); }
+};
+
 onAuthStateChanged(auth, async u => {
+  const done = () => {
+    try { listener(session); }
+    finally { hideBoot(); }
+  };
   session.user = null;
   session.hotel = null;
   if (u && u.emailVerified) {
@@ -68,7 +77,7 @@ onAuthStateChanged(auth, async u => {
       if (!us.exists() || us.data().role !== "hotel") {
         await signOut(auth);
         note("This is not a hotel account. Use the customer site to order food.");
-        return listener(session);
+        return done();
       }
       const hs = await retry(async () => {
         const r = await getDocs(query(collection(db, "hotels"), where("ownerUid", "==", u.uid), limit(1)));
@@ -78,7 +87,7 @@ onAuthStateChanged(auth, async u => {
       if (hs.empty) {
         await signOut(auth);
         note("Hotel profile not found. Contact support.");
-        return listener(session);
+        return done();
       }
       session.user = u;
       session.hotel = { id: hs.docs[0].id, ...hs.docs[0].data() };
@@ -88,7 +97,7 @@ onAuthStateChanged(auth, async u => {
       addEventListener("online", () => location.reload(), { once: true });
     }
   }
-  listener(session);
+  done();
 });
 
 $("#authForgot").addEventListener("click", async () => {

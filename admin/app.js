@@ -1043,6 +1043,79 @@ async function delHotel(id) {
   } catch (e) { console.error(e); toast("Could not delete hotel"); }
 }
 
+const MAP_DEFAULT = [11.9599668, 75.3629005];
+
+let leafletReady = null;
+const loadLeaflet = () => leafletReady || (leafletReady = new Promise((res, rej) => {
+  const css = document.createElement("link");
+  css.rel = "stylesheet";
+  css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";
+  document.head.appendChild(css);
+  const js = document.createElement("script");
+  js.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
+  js.onload = res;
+  js.onerror = () => { leafletReady = null; rej(new Error("leaflet")); };
+  document.head.appendChild(js);
+}));
+
+let hMap = null, hPin = null;
+const setPin = (lat, lng, pan) => {
+  if (!hMap) return;
+  $("#hLat").value = lat.toFixed(6);
+  $("#hLng").value = lng.toFixed(6);
+  if (!hPin) {
+    hPin = L.marker([lat, lng], { draggable: true }).addTo(hMap);
+    hPin.on("dragend", () => { const p = hPin.getLatLng(); setPin(p.lat, p.lng); });
+  } else hPin.setLatLng([lat, lng]);
+  if (pan) hMap.setView([lat, lng], 17);
+};
+
+async function initHotelMap() {
+  try { await loadLeaflet(); } catch { return toast("Map failed to load"); }
+  if (!hMap) {
+    hMap = L.map("hMap").setView(MAP_DEFAULT, 13);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(hMap);
+    hMap.on("click", e => setPin(e.latlng.lat, e.latlng.lng));
+  }
+  if (hPin) { hMap.removeLayer(hPin); hPin = null; }
+  const lat = parseFloat($("#hLat").value), lng = parseFloat($("#hLng").value);
+  if (Number.isFinite(lat) && Number.isFinite(lng)) setPin(lat, lng, true);
+  else hMap.setView(MAP_DEFAULT, 13);
+  setTimeout(() => hMap.invalidateSize(), 250);
+}
+
+const busy = (b, on) => { b.disabled = on; b.classList.toggle("loading", on); };
+
+$("#hLocate").addEventListener("click", e => {
+  const b = e.currentTarget;
+  if (!navigator.geolocation) return toast("Location not supported");
+  busy(b, true);
+  navigator.geolocation.getCurrentPosition(
+    p => { busy(b, false); setPin(p.coords.latitude, p.coords.longitude, true); },
+        err => { busy(b, false); toast(err.code === 1 ? "Location blocked" : err.code === 2 ? "Location unavailable" : "Location timed out"); },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+});
+
+$("#hGeo").addEventListener("click", async e => {
+  const b = e.currentTarget;
+  const q = [$("#hName").value, $("#hArea").value].map(s => s.trim()).filter(Boolean).join(", ");
+  if (!q) return toast("Enter hotel name or area first");
+  busy(b, true);
+  try {
+    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=" + encodeURIComponent(q));
+    const j = await r.json();
+    if (!j.length) toast("Place not found. Tap the map instead");
+    else setPin(+j[0].lat, +j[0].lon, true);
+  } catch { toast("Could not get coordinates"); }
+  busy(b, false);
+});
+
+["#hLat", "#hLng"].forEach(s => $(s).addEventListener("change", () => {
+  const a = parseFloat($("#hLat").value), o = parseFloat($("#hLng").value);
+  if (Number.isFinite(a) && Number.isFinite(o)) setPin(a, o, true);
+}));
+
 let editHotel = null;
 function openHotel(h) {
   editHotel = h || null;
@@ -1060,6 +1133,7 @@ function openHotel(h) {
   $("#hOpen").checked = h ? h.isOpen !== false : true;
   hotelPic.set(h?.imageUrl);
   $("#hotelModal").classList.add("open");
+  initHotelMap();
 }
 
 async function saveHotel() {
@@ -1067,8 +1141,8 @@ async function saveHotel() {
     const latV = $("#hLat").value.trim(), lngV = $("#hLng").value.trim();
   const lat = latV === "" ? null : Number(latV);
   const lng = lngV === "" ? null : Number(lngV);
-  if ((lat === null) !== (lng === null)) return toast("Enter both latitude and longitude");
-  if (lat !== null && (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)) return toast("Invalid latitude or longitude");
+  if (lat === null || lng === null) return toast("Pick the hotel location on the map");
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return toast("Invalid location");
   const d = {
     name: $("#hName").value.trim(), cuisine: $("#hCuisine").value.trim(), area: $("#hArea").value.trim(),
      lat, lng,

@@ -42,7 +42,11 @@ onAuthStateChanged(auth, async u => {
       note("Access denied.");
     }
   }
-  listener(session);
+  try { listener(session); }
+  finally {
+    const boot = document.getElementById("boot");
+    if (boot) { boot.classList.add("hide"); setTimeout(() => boot.remove(), 300); }
+  }
 });
 
 $("#authForm").addEventListener("submit", async e => {

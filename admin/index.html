@@ -18,6 +18,13 @@
 </head>
 <body>
 
+<div id="boot" role="status" aria-live="polite">
+  <div class="boot-box">
+    <div class="boot-spin"></div>
+    <p>Loading<span class="boot-dots"><i>.</i><i>.</i><i>.</i></span></p>
+  </div>
+</div>
+
 <div id="login" class="login">
   <div class="card auth">
     <div class="lock"><img class="ico" src="/assets/icons/lock.svg" alt="Lock" /></div>
@@ -180,7 +187,13 @@
         <div class="field"><label for="hArea">Area</label><input id="hArea" type="text"></div>
         <div class="field"><label for="hLat">Latitude</label><input id="hLat" type="number" step="any" placeholder="11.9599668"></div>
 <div class="field"><label for="hLng">Longitude</label><input id="hLng" type="number" step="any" placeholder="75.3629005"></div>
+<div id="hMap" style="height:240px;border-radius:12px;margin:0 0 10px"></div>
+<div class="two">
+  <button type="button" class="btn btn-ghost" id="hLocate">Use current location</button>
+  <button type="button" class="btn btn-ghost" id="hGeo">Get coordinates</button>
+</div>
       </div>
+
       <div class="two">
         <div class="field"><label for="hPhone">Phone</label><input id="hPhone" type="tel"></div>
         <div class="field"><label for="hTime">Delivery time</label><input id="hTime" type="text"></div>
