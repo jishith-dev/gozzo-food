@@ -53,4 +53,5 @@ export async function disablePush() {
     if (uid && token) await updateDoc(doc(db, "users", uid), { fcmTokens: arrayRemove(token) });
     await deleteToken(m);
   } catch (e) { console.error("push off", e); }
+  
 }
