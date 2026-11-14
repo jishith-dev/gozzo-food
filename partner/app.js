@@ -325,7 +325,7 @@ function orderCard(o) {
   ${flag}
   ${o.note ? `<p class="o-note"><img class="ico" src="/assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
-  ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>${o.tip > 0 ? `<div class="o-bill"><span>Tip</span><span>${inr(o.tip)}</span></div>` : ""}` : ""}
+  ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>${o.tip > 0 ? `<div class="o-bill"><span>Tip (Gozzo)</span><span>${inr(o.tip)}</span></div>` : ""}` : ""}
   <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
   ${acts}
 </article>`;

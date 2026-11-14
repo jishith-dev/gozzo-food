@@ -972,7 +972,7 @@ ham.addEventListener("click", () => { ham.classList.toggle("open"); mob.classLis
 mob.addEventListener("click", e => { if (e.target.closest("a")) { ham.classList.remove("open"); mob.classList.remove("open"); } });
 window.addEventListener("scroll", () => $("#hdr").classList.toggle("scrolled", scrollY > 10), { passive: true });
 
-$("#fabPhone").href = "tel:+" + PHONE;
+/*const fp = $("#fabPhone"); if (fp) fp.href = "tel:+" + PHONE;*/
 $("#footPhone").href = "tel:+" + PHONE;
 $("#footPhone").textContent = "+" + PHONE.replace(/^(\d{2})(\d{5})(\d{5})$/, "$1 $2 $3");
 $("#fabWa").href = $("#footWa").href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent("Hi Gozzo, I need help with my order");

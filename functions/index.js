@@ -114,6 +114,7 @@ exports.sheetNewOrder = onDocumentCreated(
       items: (o.items || []).map((i) => `${i.name} × ${i.qty} (${inr(i.price * i.qty)})`).join(" | "),
       subtotal: inr(o.subtotal ?? o.total),
       deliveryCharge: o.deliveryCharge,
+      tip: o.tip || 0,
       deliveryDistanceKm: o.deliveryDistanceKm,
       total: inr(o.total),
       locationStatus: loc.status === "out" ? `Outside area (${km} km)` : loc.status === "in" ? `In area (${km} km)` : "Unknown",
@@ -192,27 +193,44 @@ exports.placeOrder = onCall({region: "asia-south1"}, async (request) => {
 
   const cart = Array.isArray(d.items) ? d.items : [];
   if (!cart.length || cart.length > MAX_ITEMS) bad(`You can order up to ${MAX_ITEMS} different items`);
-  const qtyById = new Map();
+  const lines = new Map();
   for (const i of cart) {
     const qty = Number(i?.qty);
     if (!i?.id || !Number.isInteger(qty) || qty < 1 || qty > 20) bad("Invalid item quantity");
-    qtyById.set(String(i.id), (qtyById.get(String(i.id)) || 0) + qty);
+    const id = String(i.id);
+    const variant = i.variant ? String(i.variant) : "";
+    const key = `${id}|${variant}`;
+    lines.set(key, {id, variant, qty: (lines.get(key)?.qty || 0) + qty});
   }
-  const snaps = await db.getAll(...[...qtyById.keys()].map((id) => db.doc(`foods/${id}`)));
+  const ids = [...new Set([...lines.values()].map((l) => l.id))];
+  const snaps = await db.getAll(...ids.map((id) => db.doc(`foods/${id}`)));
+  const foods = new Map(snaps.map((s) => [s.id, s]));
   const items = [];
   let subtotal = 0;
-  for (const s of snaps) {
-    if (!s.exists || s.data().hotelId !== hotelId) bad("An item is no longer available");
+  for (const l of lines.values()) {
+    const s = foods.get(l.id);
+    if (!s || !s.exists || s.data().hotelId !== hotelId) bad("An item is no longer available");
     const f = s.data();
     if (f.inStock !== true) throw new HttpsError("failed-precondition", `${f.name} is sold out`);
-    const qty = qtyById.get(s.id);
-    items.push({id: s.id, name: f.name, price: f.price, qty});
-    subtotal += f.price * qty;
+    let name = f.name;
+    let price = f.price;
+    if (Array.isArray(f.variants) && f.variants.length) {
+      const v = f.variants.find((x) => x.name === l.variant);
+      if (!v) bad(`${f.name} changed, please add it again`);
+      name = `${f.name} (${v.name})`;
+      price = v.price;
+    } else if (l.variant) {
+      bad(`${f.name} changed, please add it again`);
+    }
+    items.push({id: l.id, name, price, qty: l.qty, ...(l.variant ? {variant: l.variant} : {})});
+    subtotal += price * l.qty;
   }
 
   const deliveryCharge = Number(d.deliveryCharge);
   if (!Number.isFinite(deliveryCharge) || deliveryCharge < 0 || deliveryCharge > 60) bad("Invalid delivery charge");
-  const total = subtotal + deliveryCharge;
+  const tip = Number(d.tip ?? 0);
+  if (!Number.isInteger(tip) || tip < 0 || tip > 500) bad("Invalid tip");
+  const total = subtotal + deliveryCharge + tip;
   if (total <= 0 || total > 200000) bad("Invalid order total");
 
   const loc = d.location || {};
@@ -225,7 +243,7 @@ exports.placeOrder = onCall({region: "asia-south1"}, async (request) => {
     name, phone, place, address, note, payment: "COD",
     userId, email, userType,
     hotelId, hotelName: h.name,
-    items, subtotal, deliveryCharge, deliveryDistanceKm: num(d.deliveryDistanceKm), total,
+    items, subtotal, deliveryCharge, tip, deliveryDistanceKm: num(d.deliveryDistanceKm), total,
     status: "placed", location,
     createdAt: FieldValue.serverTimestamp(),
   });

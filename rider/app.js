@@ -205,10 +205,19 @@ function listen() {
   }, e => { console.error(e); toast("Could not load orders"); });
 }
 
+let histShown = 50;
+
+function renderHist() {
+  const part = history.slice(0, histShown);
+  $("#histList").innerHTML = history.length
+    ? part.map(o => orderCard(o, false)).join("") + (history.length > histShown ? '<button class="btn btn-ghost block" data-more>Load more</button>' : "")
+    : '<div class="empty">No past deliveries yet.</div>';
+}
+
 async function loadHistory() {
   $("#histList").innerHTML = '<div class="empty">Loading…</div>';
   try {
-    const snap = await getDocs(query(collection(db, "orders"), where("riderId", "==", R.id), where("status", "in", ["delivered", "cancelled"]), orderBy("createdAt", "desc"), limit(50)));
+    const snap = await getDocs(query(collection(db, "orders"), where("riderId", "==", R.id), where("status", "in", ["delivered", "cancelled"]), limit(200)));
     history = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.deliveredAt?.seconds || b.createdAt?.seconds || 0) - (a.deliveredAt?.seconds || a.createdAt?.seconds || 0));
     await loadHotels(history);
   } catch (e) { console.error(e); toast("Could not load history"); history = []; }
@@ -217,7 +226,8 @@ async function loadHistory() {
   const today = history.filter(o => o.status === "delivered" && (o.deliveredAt?.seconds || 0) * 1000 >= start.getTime());
   $("#stDone").textContent = today.length;
   $("#stCash").textContent = inr(today.reduce((a, o) => a + (o.total || 0), 0));
-  $("#histList").innerHTML = history.length ? history.map(o => orderCard(o, false)).join("") : '<div class="empty">No past deliveries yet.</div>';
+  histShown = 50;
+  renderHist();
 }
 
 async function setStatus(id, data, ok) {
@@ -231,6 +241,7 @@ async function setStatus(id, data, ok) {
 document.addEventListener("click", e => {
   let b;
   if ((b = e.target.closest("[data-view]"))) return setView(b.dataset.view);
+  if (e.target.closest("[data-more]")) { histShown += 50; return renderHist(); }
       if ((b = e.target.closest("[data-mute]"))) {
     muted.set(b.dataset.mute, Date.now() + 5 * 60 * 1000);
     toast("Will remind you in 5 minutes");
