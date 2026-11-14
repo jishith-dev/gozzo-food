@@ -332,3 +332,75 @@ footer{background:var(--ink);color:rgba(255,255,255,.6);padding:60px 60px 32px}
 }
 .far-note{font-size:12.5px;color:var(--red);margin-top:8px}
 .to-reason{margin:6px 0;padding:8px 10px;border-radius:8px;background:#fdecec;color:#b42318;font-size:13px;line-height:1.4}
+
+/* ===== Home sections ===== */
+.section.promo{padding-bottom:0}
+.promo + .section{padding-top:56px}
+.promo-sec + .promo-sec{margin-top:34px}
+.promo .head{margin-bottom:16px}
+.promo .head h2{font-size:clamp(20px,2.6vw,28px)}
+.promo-row{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:6px}
+.promo-row::-webkit-scrollbar{display:none}
+.promo-card{position:relative;flex:0 0 min(340px,80%);height:170px;border-radius:var(--r);overflow:hidden;background:var(--warm);box-shadow:var(--sh-sm);scroll-snap-align:start}
+.promo-card[data-hotel]{cursor:pointer}
+.promo-card span{position:absolute;left:0;right:0;bottom:0;padding:26px 14px 12px;background:linear-gradient(transparent,rgba(0,0,0,.65));color:#fff;font-size:14px;font-weight:600}
+body.searching #promo{display:none}
+
+/* ===== Hotel overlay ===== */
+.modal.wide{width:min(960px,100%)}
+.hv-bar{position:sticky;top:0;z-index:3;height:0;display:flex;justify-content:flex-end;padding:0 14px}
+.hv-bar .x{margin-top:14px;background:rgba(255,255,255,.92);box-shadow:var(--sh-sm)}
+#hvHead .media{height:200px}
+.hv-info{padding:16px 24px 0}
+.hv-info h2{font-size:22px}
+.hv-info p{font-size:13px;color:var(--muted);margin-top:4px}
+.hv-info .meta{margin-top:10px}
+.hv-sub{padding:20px 24px 0;font-size:15px;font-weight:700}
+.hv-foods{padding:14px 24px 24px}
+.hv-cart{position:sticky;bottom:0;padding:12px 24px;background:var(--white);border-top:1px solid var(--line)}
+
+/* ===== Variant picker ===== */
+#varOverlay{z-index:340}
+.modal.var{width:min(420px,100%)}
+.vby{color:var(--g);font-size:12.5px;font-weight:600}
+.var-list{display:flex;flex-direction:column;gap:10px}
+.vrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:12px;background:var(--cream)}
+.vrow b{display:block;font-size:14px}
+.vrow .vp{font-size:13px;color:var(--g);font-weight:600}
+.vrow .step{background:var(--g);color:#fff;border-radius:9px}
+.vrow .step button{width:30px;height:34px;font-size:17px}
+.vrow .step span{min-width:20px;text-align:center;font-weight:700;font-size:13px}
+.price .from{font-size:11px;font-weight:500;color:var(--muted)}
+
+/* ===== Map pin ===== */
+#mapOverlay{z-index:350}
+.map-modal{width:min(560px,100%)}
+.map-wrap{position:relative;isolation:isolate;height:min(52vh,380px);margin-top:14px}
+#mapView{position:absolute;inset:0}
+.map-pin{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-36px 0 0 -15px;background:var(--red);border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 4px 12px rgba(0,0,0,.35);z-index:1000;pointer-events:none}
+.map-pin::after{content:'';position:absolute;inset:7px;border-radius:50%;background:#fff}
+.map-actions{display:flex;gap:10px}
+.map-actions .btn{flex:1}
+.map-btn{align-self:flex-start;display:inline-flex;align-items:center;gap:6px}
+
+/* ===== Tip ===== */
+.tipbox{background:var(--cream);border-radius:var(--r-sm);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.tipbox b{font-size:13.5px}
+.tipbox small{color:var(--muted);font-weight:400}
+.tip-chips{display:flex;flex-wrap:wrap;gap:8px}
+.tip-chips button{padding:7px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--white);font-size:13px;font-weight:600;color:var(--ink2);transition:.18s}
+.tip-chips button.on{background:var(--g);border-color:var(--g);color:#fff}
+.tipbox input{padding:10px 12px;border-radius:var(--r-sm);border:1.5px solid var(--line);background:var(--white);font:inherit;font-size:14px;color:var(--ink);outline:none}
+.tipbox input:focus{border-color:var(--g)}
+
+@media(max-width:960px){
+  .promo + .section{padding-top:44px}
+}
+@media(max-width:600px){
+  .promo + .section{padding-top:36px}
+  .promo-card{height:140px}
+  .hv-info{padding:14px 16px 0}
+  .hv-sub{padding:16px 16px 0}
+  .hv-foods{padding:12px 14px 18px}
+  .hv-cart{padding:10px 16px}
+}

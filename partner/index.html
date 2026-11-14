@@ -159,8 +159,8 @@
       <div class="field"><label for="fName">Item name</label><input id="fName" type="text"></div>
       <div class="field"><label for="fDesc">Description</label><textarea id="fDesc" maxlength="120"></textarea></div>
       <div class="two">
-        <div class="field"><label for="fPrice">Price (₹)</label><input id="fPrice" type="number" min="1" inputmode="numeric"></div>
-        <div class="field"><label for="fOrig">Original price (optional)</label><input id="fOrig" type="number" min="1" inputmode="numeric"></div>
+        <div class="field" id="fPriceF"><label for="fPrice">Price (₹)</label><input id="fPrice" type="number" min="1" inputmode="numeric"></div>
+        <div class="field" id="fOrigF"><label for="fOrig">Original price (optional)</label><input id="fOrig" type="number" min="1" inputmode="numeric"></div>
       </div>
       <div class="two">
         <div class="field"><label for="fCat">Category</label><select id="fCat"></select></div>
@@ -172,6 +172,13 @@
         </div>
         <div class="field"><label>Availability</label>
           <label class="open-sw in"><span>In stock</span><span class="sw"><input type="checkbox" id="fStock" checked><i></i></span></label>
+        </div>
+      </div>
+      <div class="field vbox">
+        <label class="open-sw in"><span>Has sizes (Half / Full…)</span><span class="sw"><input type="checkbox" id="fVarOn"><i></i></span></label>
+        <div id="fVarBox" hidden>
+          <div id="fVarRows"></div>
+          <button type="button" class="link" id="fVarAdd">+ Add size</button>
         </div>
       </div>
       <button class="btn btn-green block" id="foodSave">Save item</button>

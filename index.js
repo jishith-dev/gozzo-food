@@ -125,12 +125,17 @@ const hotelCard = h => `
 
 const stepper = (id, q) => `<div class="step"><button data-dec="${esc(id)}" aria-label="Remove one">−</button><span>${q}</span><button data-add="${esc(id)}" aria-label="Add one">+</button></div>`;
 
+const vars = f => (Array.isArray(f.variants) ? f.variants : []).filter(v => v && v.name && Number(v.price) > 0);
+
 const foodCard = f => {
   foods.set(f.id, f);
-  const q = cart.items[f.id]?.qty || 0;
+  const vs = vars(f);
+  const q = vs.length
+    ? cartList().filter(i => (i.foodId || i.id) === f.id).reduce((a, i) => a + i.qty, 0)
+    : (cart.items[f.id]?.qty || 0);
   const closed = closedIds.has(f.hotelId);
   const ok = f.inStock !== false && !closed;
-  const off = f.originalPrice > f.price;
+  const off = !vs.length && f.originalPrice > f.price;
   return `
 <article class="fcard ${ok ? "" : "out"}">
   <div class="media">${media(f)}${off ? `<span class="tag sale">${Math.round(100 - f.price / f.originalPrice * 100)}% off</span>` : ""}</div>
@@ -139,8 +144,8 @@ const foodCard = f => {
     <p class="by">${esc(f.hotelName)}</p>
     <p class="desc">${esc(f.description) || ""}</p>
     <div class="foot">
-      <div class="price">${inr(f.price)}${off ? `<s>${inr(f.originalPrice)}</s>` : ""}</div>
-      ${!ok ? `<span class="oos">${closed ? "Hotel closed" : "Sold out"}</span>` : q ? stepper(f.id, q) : `<button class="add" data-add="${esc(f.id)}">Add</button>`}
+      <div class="price">${vs.length ? `<small class="from">from</small> ${inr(Math.min(...vs.map(v => +v.price)))}` : inr(f.price)}${off ? `<s>${inr(f.originalPrice)}</s>` : ""}</div>
+      ${!ok ? `<span class="oos">${closed ? "Hotel closed" : "Sold out"}</span>` : vs.length ? `<button class="add" data-pick="${esc(f.id)}">Add${q ? " · " + q : ""}</button>` : q ? stepper(f.id, q) : `<button class="add" data-add="${esc(f.id)}">Add</button>`}
     </div>
   </div>
 </article>`;
@@ -315,8 +320,17 @@ function applyFilters() {
 function change(id, d) {
   let it = cart.items[id];
   if (!it) {
-    const f = foods.get(id);
+    const k = id.indexOf("::");
+    const fid = k < 0 ? id : id.slice(0, k);
+    const variant = k < 0 ? "" : id.slice(k + 2);
+    const f = foods.get(fid);
     if (!f || d < 0) return;
+    let price = f.price;
+    if (variant) {
+      const v = vars(f).find(x => x.name === variant);
+      if (!v) return;
+      price = +v.price;
+    }
     if (closedIds.has(f.hotelId)) return toast("This hotel is closed right now");
     const has = Object.keys(cart.items).length;
     if (has && cart.hotelId !== f.hotelId) {
@@ -326,13 +340,15 @@ function change(id, d) {
     if (Object.keys(cart.items).length >= 10) return toast("You can add up to 10 different items per order");
     cart.hotelId = f.hotelId;
     cart.hotelName = f.hotelName;
-    it = cart.items[id] = { id, name: f.name, price: f.price, qty: 0, imageUrl: f.imageUrl || "", emoji: f.emoji || "" };
+    it = cart.items[id] = { id, foodId: fid, variant, name: variant ? `${f.name} (${variant})` : f.name, price, qty: 0, imageUrl: f.imageUrl || "", emoji: f.emoji || "" };
   }
   it.qty += d;
   if (it.qty <= 0) delete cart.items[id];
   if (!Object.keys(cart.items).length) cart = { hotelId: null, hotelName: "", items: {} };
   persist();
   foodList.redraw();
+  hvRedraw();
+  if ($("#varOverlay").classList.contains("open")) renderPicker();
   renderCart(d > 0);
   if (cart.hotelId && deliveryQuote.hotelId !== cart.hotelId) refreshQuote();
 }
@@ -420,6 +436,10 @@ async function calculateDeliveryQuote() {
 }
 
 // Draws the order summary box in the checkout popup
+let tip = 0;
+let tipCustomOn = false;
+const TIP_MAX = 500;
+
 function renderSummary() {
   const subtotal = cartTotal();
   const q = deliveryQuote;
@@ -429,11 +449,54 @@ function renderSummary() {
     ).join("")
     + `<div><span>Item subtotal</span><span>${inr(subtotal)}</span></div>`
     + `<div><span>Delivery charge</span><span>${q.charge === 0 ? "FREE" : inr(q.charge)}</span></div>`
-    + `<div class="t"><span>Total · ${esc(cart.hotelName)}</span><strong>${inr(subtotal + q.charge)}</strong></div>`;
+    + (tip ? `<div><span>Tip</span><span>${inr(tip)}</span></div>` : "")
+    + `<div class="t"><span>Total · ${esc(cart.hotelName)}</span><strong>${inr(subtotal + q.charge + tip)}</strong></div>`;
     if (q.charge >= OVER_RANGE_CHARGE) {
   $("#coSummary").insertAdjacentHTML("beforeend", `<p class="far-note">~${q.distanceKm?.toFixed(1) ?? "?"} km away (approx). Delivery not guaranteed. We'll call you to confirm, and the delivery charge may be adjusted.</p>`);
     }
 }
+
+const tipChips = $("#tipChips");
+const tipCustom = $("#tipCustom");
+
+function drawTip() {
+  tipChips.querySelectorAll("button").forEach(b => {
+    const custom = b.dataset.tip === "custom";
+    b.classList.toggle("on", custom ? tipCustomOn : !tipCustomOn && +b.dataset.tip === tip);
+  });
+  tipCustom.hidden = !tipCustomOn;
+}
+
+function resetTip() {
+  tip = 0;
+  tipCustomOn = false;
+  tipCustom.value = "";
+  drawTip();
+}
+
+tipChips.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.tip === "custom") {
+    tipCustomOn = !tipCustomOn;
+    tip = 0;
+    tipCustom.value = "";
+  } else {
+    const n = +b.dataset.tip;
+    tipCustomOn = false;
+    tipCustom.value = "";
+    tip = tip === n ? 0 : n;
+  }
+  drawTip();
+  renderSummary();
+  if (tipCustomOn) tipCustom.focus();
+});
+
+tipCustom.addEventListener("input", () => {
+  tip = Math.min(TIP_MAX, Math.max(0, Math.floor(+tipCustom.value || 0)));
+  if (+tipCustom.value > TIP_MAX) tipCustom.value = TIP_MAX;
+  renderSummary();
+});
 
 async function refreshQuote(forceLocate = false) {
   if (forceLocate || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lng)) await locate();
@@ -451,6 +514,8 @@ function renderCart(pop) {
   $("#fabCartCount").textContent = n;
   if (pop) { c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); }
   $("#cartHotel").textContent = cart.hotelName;
+  $("#hvCartBar").hidden = !n;
+  $("#hvCart").textContent = `View cart · ${n} ${n === 1 ? "item" : "items"} · ${inr(cartTotal())}`;
   $("#drawerFoot").hidden = !list.length;
 const q = deliveryQuote;
 $("#cartDelLabel").textContent = "Delivery charge";
@@ -496,6 +561,7 @@ async function checkout() {
     $("#cPlace").value = p.place || "";
     $("#cAddress").value = p.address || "";
     $("#cNote").value = "";
+    resetTip();
     $("#coHint").textContent = session.user
       ? (p.phone && p.address ? "Your saved details are filled in. Edit if needed." : "Fill this once. We'll remember it for next time.")
       : "Ordering as guest. Sign in to save your details for next time.";
@@ -553,7 +619,8 @@ async function placeOrderInner() {
     const res = await placeOrderFn({
   ...d,
   hotelId: cart.hotelId,
-  items: list.map(({ id, qty }) => ({ id, qty })),
+  items: list.map(i => ({ id: i.foodId || i.id, qty: i.qty, ...(i.variant ? { variant: i.variant } : {}) })),
+  tip,
   deliveryCharge: deliveryQuote.charge,
   deliveryDistanceKm: deliveryQuote.distanceKm,
   location: { status: geo.status, distanceKm: km, lat: geo.lat, lng: geo.lng, confirmed: geo.confirmed }
@@ -683,18 +750,189 @@ function renderAccount() {
   }
 }
 
+/* ---------- Home sections (admin-managed banners) ---------- */
+onSnapshot(query(collection(db, "sections"), where("active", "==", true)), snap => {
+  const secs = snap.docs
+    .map(d => ({ id: d.id, ...d.data() }))
+    .map(s => ({ ...s, items: (Array.isArray(s.items) ? s.items : []).filter(i => i && i.imageUrl) }))
+    .filter(s => s.items.length)
+    .sort((a, b) => (a.order || 0) - (b.order || 0));
+  $("#promoBox").innerHTML = secs.map(s => `
+<div class="promo-sec">
+  ${s.heading ? `<div class="head"><div><h2>${esc(s.heading)}</h2></div></div>` : ""}
+  <div class="promo-row">${s.items.map(i => `<div class="promo-card"${i.hotelId ? ` data-hotel="${esc(i.hotelId)}"` : ""}><img src="${esc(i.imageUrl)}" alt="${esc(i.title || s.heading)}" loading="lazy">${i.title ? `<span>${esc(i.title)}</span>` : ""}</div>`).join("")}</div>
+</div>`).join("");
+  $("#promo").hidden = !secs.length;
+}, e => console.error(e));
+
+/* ---------- Hotel details overlay ---------- */
+const hv = { items: [], v: 0 };
+
+function hvRedraw() {
+  if (!$("#hvOverlay").classList.contains("open") || !hv.items.length) return;
+  $("#hvFoods").innerHTML = hv.items.map(foodCard).join("");
+}
+
+const closeHotel = () => $("#hvOverlay").classList.remove("open");
+
+async function openHotel(id) {
+  const v = ++hv.v;
+  hv.items = [];
+  $("#hvHead").innerHTML = '<div class="media"></div>';
+  $("#hvFoods").innerHTML = Array(4).fill('<div class="sk"><div class="media"></div><div class="body"><i></i><i></i></div></div>').join("");
+  $("#hvOverlay").classList.add("open");
+  $("#hvOverlay .modal").scrollTop = 0;
+  try {
+    const [hs, fs] = await Promise.all([
+      getDoc(doc(db, "hotels", id)),
+      getDocs(query(collection(db, "foods"), where("hotelApproved", "==", true), where("hotelId", "==", id)))
+    ]);
+    if (v !== hv.v) return;
+    if (!hs.exists()) { closeHotel(); return toast("Hotel not found"); }
+    const h = { id: hs.id, ...hs.data() };
+    hv.items = fs.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    $("#hvHead").innerHTML = `
+<div class="media">${media(h)}${h.isOpen === false ? '<span class="tag">Closed</span>' : ""}</div>
+<div class="hv-info">
+  <h2>${esc(h.name)}</h2>
+  <p>${esc(h.cuisine)}</p>
+  ${h.fssai ? `<p>fssai: ${esc(h.fssai)}</p>` : ""}
+  <div class="meta"><span class="rate">${h.rating ? "★ " + esc(h.rating) : "New"}</span><span>${esc(h.deliveryTime || "30–40 min")}</span>${h.area ? `<span>${esc(h.area)}</span>` : ""}</div>
+</div>
+<div class="hv-sub">Menu</div>`;
+    $("#hvFoods").innerHTML = hv.items.length ? hv.items.map(foodCard).join("") : '<div class="search-empty">No foods available yet.</div>';
+  } catch (e) {
+    console.error(e);
+    if (v !== hv.v) return;
+    $("#hvFoods").innerHTML = '<div class="search-empty">Could not load this hotel. Try again.</div>';
+  }
+}
+
+$("#hvClose").addEventListener("click", closeHotel);
+$("#hvOverlay").addEventListener("click", e => { if (e.target.id === "hvOverlay") closeHotel(); });
+$("#hvCart").addEventListener("click", () => { closeHotel(); openCart(); });
+
+/* ---------- Food variant picker ---------- */
+let pickId = null;
+
+function renderPicker() {
+  const f = foods.get(pickId);
+  if (!f) return;
+  $("#varTitle").textContent = f.name;
+  $("#varBy").textContent = f.hotelName || "";
+  $("#varList").innerHTML = vars(f).map(v => {
+    const key = `${f.id}::${v.name}`;
+    const q = cart.items[key]?.qty || 0;
+    return `<div class="vrow"><div><b>${esc(v.name)}</b><small class="vp">${inr(v.price)}</small></div>${q ? stepper(key, q) : `<button class="add" data-add="${esc(key)}">Add</button>`}</div>`;
+  }).join("");
+}
+
+function openPicker(id) {
+  const f = foods.get(id);
+  if (!f) return;
+  if (closedIds.has(f.hotelId)) return toast("This hotel is closed right now");
+  pickId = id;
+  renderPicker();
+  $("#varOverlay").classList.add("open");
+}
+
+const closePicker = () => $("#varOverlay").classList.remove("open");
+$("#varClose").addEventListener("click", closePicker);
+$("#varDone").addEventListener("click", closePicker);
+$("#varOverlay").addEventListener("click", e => { if (e.target.id === "varOverlay") closePicker(); });
+
+/* ---------- Map pin (Leaflet + OpenStreetMap, free) ---------- */
+let leafletReady = null;
+const loadLeaflet = () => leafletReady || (leafletReady = new Promise((res, rej) => {
+  const css = document.createElement("link");
+  css.rel = "stylesheet";
+  css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";
+  document.head.appendChild(css);
+  const js = document.createElement("script");
+  js.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
+  js.onload = () => res(window.L);
+  js.onerror = () => { leafletReady = null; rej(new Error("leaflet")); };
+  document.head.appendChild(js);
+}));
+
+const pin = { map: null, timer: 0, v: 0, addr: null };
+
+async function lookupPin() {
+  if (!pin.map) return;
+  const c = pin.map.getCenter();
+  const v = ++pin.v;
+  pin.addr = { text: "", place: "" };
+  $("#mapAddr").textContent = "Finding address…";
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=en&lat=${c.lat}&lon=${c.lng}`);
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    if (v !== pin.v) return;
+    const a = j.address || {};
+    pin.addr = { text: j.display_name || "", place: a.suburb || a.neighbourhood || a.village || a.town || a.city_district || a.city || a.county || "" };
+    $("#mapAddr").textContent = pin.addr.text || "No address found here. You can still confirm and type it.";
+  } catch (e) {
+    if (v === pin.v) $("#mapAddr").textContent = "Could not get the address. You can still confirm and type it.";
+  }
+}
+
+async function openMap() {
+  $("#mapOverlay").classList.add("open");
+  let L;
+  try {
+    $("#mapAddr").textContent = "Loading map…";
+    L = await loadLeaflet();
+  } catch {
+    $("#mapAddr").textContent = "Could not load the map. Please type your address.";
+    return;
+  }
+  if (!pin.map) {
+    const start = Number.isFinite(geo.lat) ? [geo.lat, geo.lng] : [SERVICE.lat, SERVICE.lng];
+    pin.map = L.map("mapView");
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(pin.map);
+    pin.map.on("moveend", () => { clearTimeout(pin.timer); pin.timer = setTimeout(lookupPin, 700); });
+    pin.map.setView(start, 17);
+  } else if (pin.addr?.text) {
+    $("#mapAddr").textContent = pin.addr.text;
+  }
+  setTimeout(() => pin.map.invalidateSize(), 350);
+}
+
+$("#mapOpen").addEventListener("click", openMap);
+$("#mapClose").addEventListener("click", () => $("#mapOverlay").classList.remove("open"));
+$("#mapOverlay").addEventListener("click", e => { if (e.target.id === "mapOverlay") e.target.classList.remove("open"); });
+
+$("#mapMe").addEventListener("click", async () => {
+  await locate();
+  if (geo.status === "denied" || !Number.isFinite(geo.lat)) return toast("Could not get your location");
+  if (pin.map) pin.map.setView([geo.lat, geo.lng], 17);
+});
+
+$("#mapOk").addEventListener("click", () => {
+  if (!pin.map) return;
+  const c = pin.map.getCenter();
+  geo.lat = c.lat;
+  geo.lng = c.lng;
+  geo.km = distKm(SERVICE.lat, SERVICE.lng, c.lat, c.lng);
+  geo.status = geo.km <= SERVICE.radiusKm ? "in" : "out";
+  geo.confirmed = false;
+  $("#geoWarn").hidden = true;
+  renderGeo();
+  if (pin.addr?.text) $("#cAddress").value = pin.addr.text;
+  if (pin.addr?.place && !$("#cPlace").value.trim()) $("#cPlace").value = pin.addr.place;
+  $("#mapOverlay").classList.remove("open");
+  toast("Location pinned");
+  refreshQuote();
+});
+
 document.addEventListener("click", async e => {
   const t = e.target;
   let b;
   if ((b = t.closest("[data-track]"))) { e.preventDefault(); return openTrack(); }
+  if ((b = t.closest("[data-pick]"))) return openPicker(b.dataset.pick);
   if ((b = t.closest("[data-add]"))) return change(b.dataset.add, 1);
   if ((b = t.closest("[data-dec]"))) return change(b.dataset.dec, -1);
-  if ((b = t.closest("[data-hotel]"))) {
-    filt.hotel = b.dataset.hotel;
-    filt.hotelName = b.dataset.name;
-    await applyFilters();
-    return $("#menu").scrollIntoView({ behavior: "smooth" });
-  }
+  if ((b = t.closest("[data-hotel]"))) return openHotel(b.dataset.hotel);
   if ((b = t.closest("[data-cat]"))) { filt.cat = b.dataset.cat; return applyFilters(); }
   if ((b = t.closest("[data-act]"))) {
     $("#acctMenu").classList.remove("open");

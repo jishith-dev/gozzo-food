@@ -325,7 +325,7 @@ function orderCard(o) {
   ${flag}
   ${o.note ? `<p class="o-note"><img class="ico" src="/assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
-  ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>` : ""}
+  ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>${o.tip > 0 ? `<div class="o-bill"><span>Tip (for rider)</span><span>${inr(o.tip)}</span></div>` : ""}` : ""}
   <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
   ${acts}
 </article>`;
@@ -428,7 +428,7 @@ const foodCard = f => `
     <div class="row"><span class="veg ${f.veg === false ? "nv" : ""}"></span><h3>${esc(f.name)}</h3></div>
     <p class="by">${esc(f.category || "")}</p>
     <div class="foot">
-      <div class="price">${inr(f.price)}${f.originalPrice > f.price ? `<s>${inr(f.originalPrice)}</s>` : ""}</div>
+      <div class="price">${f.variants?.length ? `${f.variants.length} sizes · from ` : ""}${inr(f.price)}${f.originalPrice > f.price ? `<s>${inr(f.originalPrice)}</s>` : ""}</div>
       <label class="sw" title="In stock"><input type="checkbox" data-stock="${f.id}" ${f.inStock !== false ? "checked" : ""}><i></i></label>
     </div>
     <div class="acts"><button class="mini" data-edit="${f.id}">Edit</button><button class="mini del" data-del="${f.id}">Delete</button></div>
@@ -507,7 +507,45 @@ function openFood(f) {
   $("#fStock").checked = f ? f.inStock !== false : true;
   setVeg(f ? f.veg !== false : true);
   foodPic.set(f?.imageUrl);
+  setVariants(f?.variants);
   $("#foodModal").classList.add("open");
+}
+
+const MAX_VARIANTS = 6;
+
+function addVarRow(n = "", p = "") {
+  const d = document.createElement("div");
+  d.className = "vr";
+  d.innerHTML = `<input class="vn" type="text" maxlength="20" placeholder="Name e.g. Half" value="${esc(n)}"><input class="vp" type="number" min="1" inputmode="numeric" placeholder="₹" value="${esc(p)}"><button type="button" class="x" data-vdel aria-label="Remove">✕</button>`;
+  $("#fVarRows").appendChild(d);
+}
+
+function syncVarUI() {
+  const on = $("#fVarOn").checked;
+  $("#fVarBox").hidden = !on;
+  $("#fPriceF").hidden = on;
+  $("#fOrigF").hidden = on;
+  $("#fVarAdd").hidden = $("#fVarRows").children.length >= MAX_VARIANTS;
+}
+
+function setVariants(list) {
+  const vs = Array.isArray(list) ? list : [];
+  $("#fVarRows").innerHTML = "";
+  vs.forEach(v => addVarRow(v.name, v.price));
+  $("#fVarOn").checked = vs.length > 0;
+  syncVarUI();
+}
+
+function readVariants() {
+  if (!$("#fVarOn").checked) return [];
+  const out = [];
+  for (const r of $("#fVarRows").children) {
+    const name = r.querySelector(".vn").value.trim();
+    const price = Number(r.querySelector(".vp").value);
+    if (!name || !(price > 0)) return null;
+    out.push({ name, price });
+  }
+  return out;
 }
 
 const closeFood = () => $("#foodModal").classList.remove("open");
@@ -517,10 +555,16 @@ async function saveFood() {
   const orig = Number($("#fOrig").value);
   const name = $("#fName").value.trim();
   if (!name) return toast("Enter item name");
-  if (!(price > 0)) return toast("Enter a valid price");
+  const variants = readVariants();
+  if (variants === null) return toast("Fill every size name and price");
+  if (variants.length === 1) return toast("Add at least 2 sizes, or turn sizes off");
+  if (new Set(variants.map(v => v.name.toLowerCase())).size !== variants.length) return toast("Size names must be different");
+  if (!variants.length && !(price > 0)) return toast("Enter a valid price");
   const data = {
-    name, description: $("#fDesc").value.trim(), price,
-    originalPrice: orig > price ? orig : null,
+    name, description: $("#fDesc").value.trim(),
+    price: variants.length ? Math.min(...variants.map(v => v.price)) : price,
+    ...(variants.length || editing?.variants?.length ? { variants } : {}),
+    originalPrice: !variants.length && orig > price ? orig : null,
     category: $("#fCat").value, veg,
     inStock: $("#fStock").checked
   };
@@ -619,6 +663,18 @@ $("#addFood").addEventListener("click", () => openFood());
 $("#foodClose").addEventListener("click", closeFood);
 $("#foodModal").addEventListener("click", e => { if (e.target.id === "foodModal" && confirm("Discard changes?")) closeFood(); });
 $("#foodSave").addEventListener("click", saveFood);
+$("#fVarOn").addEventListener("change", () => {
+  if ($("#fVarOn").checked && !$("#fVarRows").children.length) { addVarRow("Half"); addVarRow("Full"); }
+  syncVarUI();
+});
+$("#fVarAdd").addEventListener("click", () => { addVarRow(); syncVarUI(); });
+$("#fVarRows").addEventListener("click", e => {
+  const b = e.target.closest("[data-vdel]");
+  if (!b) return;
+  b.parentElement.remove();
+  if (!$("#fVarRows").children.length) $("#fVarOn").checked = false;
+  syncVarUI();
+});
 $("#saveProfile").addEventListener("click", saveProfile);
 $("#histRefresh").addEventListener("click", loadHistory);
 $("#logoutBtn").addEventListener("click", async () => { await disablePush(); logout(); });
