@@ -171,7 +171,7 @@ return `
   ${o.note ? `<p class="o-note">Note: ${esc(o.note)}</p>` : ""}
       ${o.status === "cancelled" ? `<p class="o-note">${o.cancelledBy === "admin" ? "Cancelled by admin" : o.cancelledBy === "hotel" ? "Rejected by hotel" : "Cancelled"}${o.cancelReason ? ": " + esc(o.cancelReason) : ""}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
-  ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>` : ""}
+  ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>${o.tip > 0 ? `<div class="o-bill"><span>Tip</span><span>${inr(o.tip)}</span></div>` : ""}` : ""}
   <div class="cash"><span>${o.status === "delivered" ? "Cash collected" : "Collect cash"}</span><strong>${inr(o.total)}</strong></div>
   ${acts}
 </article>`;

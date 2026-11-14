@@ -97,7 +97,7 @@ const STATUSES = ["placed", "accepted", "preparing", "ready", "out_for_delivery"
 const LABEL = { placed: "New", accepted: "Accepted", preparing: "Preparing", ready: "Ready", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
 const ACTIVE = STATUSES.slice(0, 5);
 const ROLE = { user: "Customer", hotel: "Hotel", rider: "Rider", admin: "Admin" };
-const TITLES = { dashboard: "Dashboard", orders: "Orders", riders: "Riders", hotels: "Hotels", foods: "Foods", users: "Users", deleted: "Deleted accounts", timeouts: "Timeouts", broadcast: "Broadcast" };
+const TITLES = { dashboard: "Dashboard", orders: "Orders", riders: "Riders", hotels: "Hotels", foods: "Foods", users: "Users", deleted: "Deleted accounts", timeouts: "Timeouts", broadcast: "Broadcast", sections: "Sections" };
 const hotels = new Map();
 const users = new Map();
 const riders = new Map();
@@ -393,7 +393,7 @@ function orderCard(o) {
   ${o.note ? `<p class="o-note"><img class="ico" src="/assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   ${timeline(o)}
-  ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>` : ""}
+  ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>${o.tip > 0 ? `<div class="o-bill"><span>Tip</span><span>${inr(o.tip)}</span></div>` : ""}` : ""}
   <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
   ${riderBlock(o)}
 <div class="o-acts">
@@ -430,7 +430,7 @@ function foodCard(f) {
     <div class="row"><span class="veg ${f.veg === false ? "nv" : ""}"></span><h3>${esc(f.name)}</h3></div>
     <p class="by">${esc(f.hotelName)} · ${esc(f.category || "")}</p>
     <div class="foot">
-      <div class="price">${inr(f.price)}${f.originalPrice > f.price ? `<s>${inr(f.originalPrice)}</s>` : ""}</div>
+      <div class="price">${f.variants?.length ? `${f.variants.length} sizes · from ` : ""}${inr(f.price)}${f.originalPrice > f.price ? `<s>${inr(f.originalPrice)}</s>` : ""}</div>
       <label class="sw" title="In stock"><input type="checkbox" data-stock="${esc(f.id)}" ${f.inStock !== false ? "checked" : ""}><i></i></label>
     </div>
     <div class="acts two"><button class="mini" data-fedit="${esc(f.id)}">Edit</button><button class="mini del" data-fdel="${esc(f.id)}">Delete</button></div>
@@ -745,6 +745,164 @@ toast(audience === "guests"
   btn.disabled = false;
 });
 
+/* ---------- Sections (home page banners) ---------- */
+const MAX_SEC_ITEMS = 10;
+let sections = [];
+let editSec = null;
+let secItems = [];
+
+const secPrev = it => {
+  if (it.blob) { if (!it.preview) it.preview = URL.createObjectURL(it.blob); return it.preview; }
+  return it.imageUrl || "";
+};
+
+async function loadSections() {
+  $("#sectionList").innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    const snap = await getDocs(query(collection(db, "sections"), limit(100)));
+    sections = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
+  } catch (e) { console.error(e); toast("Could not load sections"); sections = []; }
+  renderSections();
+}
+
+function renderSections() {
+  $("#sectionList").innerHTML = sections.length ? sections.map(s => {
+    const items = Array.isArray(s.items) ? s.items : [];
+    return `
+<div class="sec ${s.active === false ? "off" : ""}">
+  <div class="sec-top">
+    <div><b>${esc(s.heading || "Untitled section")}</b><small>Order ${esc(s.order ?? 0)} · ${items.length} banner${items.length === 1 ? "" : "s"}${s.active === false ? " · hidden" : ""}</small></div>
+    <label class="sw" title="Active"><input type="checkbox" data-sactive="${esc(s.id)}" ${s.active !== false ? "checked" : ""}><i></i></label>
+  </div>
+  <div class="sec-thumbs">${items.map(i => `<div class="sth">${i.imageUrl ? `<img src="${esc(i.imageUrl)}" alt="" loading="lazy">` : ""}<small>${esc(i.title || (i.hotelId ? hotels.get(i.hotelId)?.name || "" : ""))}</small></div>`).join("")}</div>
+  <div class="acts two"><button class="mini" data-sedit="${esc(s.id)}">Edit</button><button class="mini del" data-sdel="${esc(s.id)}">Delete</button></div>
+</div>`;
+  }).join("") : '<div class="empty"><b><img class="ico" src="/assets/icons/folder.svg" alt="Empty"></b>No sections yet. Tap “Add section” to create a home page banner row.</div>';
+}
+
+function renderSecItems() {
+  const opts = '<option value="">No link</option>' + [...hotels.values()].sort(byName).map(h => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join("");
+  $("#sItems").innerHTML = secItems.map((it, i) => `
+<div class="sitem" data-i="${i}">
+  <div class="sprev">${secPrev(it) ? `<img src="${esc(secPrev(it))}" alt="">` : "<span>No image</span>"}</div>
+  <div class="sctl">
+    <label class="btn btn-ghost sm up">Upload image<input type="file" accept="image/*" data-sfile="${i}" hidden></label>
+    <input type="text" class="s-url" placeholder="or paste image URL" value="${it.blob ? "" : esc(it.imageUrl)}">
+    <input type="text" class="s-title" maxlength="40" placeholder="Caption (optional)" value="${esc(it.title)}">
+    <select class="s-hotel">${opts}</select>
+  </div>
+  <button type="button" class="x" data-sidel="${i}" aria-label="Remove banner">✕</button>
+</div>`).join("");
+  $("#sItems").querySelectorAll(".sitem").forEach((el, i) => { el.querySelector(".s-hotel").value = secItems[i].hotelId || ""; });
+  $("#sItemAdd").hidden = secItems.length >= MAX_SEC_ITEMS;
+}
+
+const blankItem = () => ({ imageUrl: "", title: "", hotelId: "", blob: null, preview: null });
+
+function openSection(s) {
+  editSec = s || null;
+  $("#sTitle").textContent = s ? "Edit section" : "Add section";
+  $("#sHeading").value = s?.heading || "";
+  $("#sOrder").value = s ? (s.order ?? 0) : (sections.length ? Math.max(...sections.map(x => Number(x.order) || 0)) + 1 : 1);
+  $("#sActive").checked = s ? s.active !== false : true;
+  secItems = (Array.isArray(s?.items) ? s.items : []).map(i => ({ ...blankItem(), imageUrl: i.imageUrl || "", title: i.title || "", hotelId: i.hotelId || "" }));
+  if (!secItems.length) secItems.push(blankItem());
+  renderSecItems();
+  $("#sectionModal").classList.add("open");
+}
+
+$("#sItemAdd").addEventListener("click", () => { if (secItems.length < MAX_SEC_ITEMS) { secItems.push(blankItem()); renderSecItems(); } });
+
+$("#sItems").addEventListener("click", e => {
+  const b = e.target.closest("[data-sidel]");
+  if (!b) return;
+  secItems.splice(+b.dataset.sidel, 1);
+  if (!secItems.length) secItems.push(blankItem());
+  renderSecItems();
+});
+
+$("#sItems").addEventListener("input", e => {
+  const row = e.target.closest(".sitem");
+  const it = row && secItems[+row.dataset.i];
+  if (!it) return;
+  if (e.target.classList.contains("s-url")) {
+    it.blob = null;
+    it.preview = null;
+    it.imageUrl = e.target.value.trim();
+    row.querySelector(".sprev").innerHTML = it.imageUrl ? `<img src="${esc(it.imageUrl)}" alt="">` : "<span>No image</span>";
+  } else if (e.target.classList.contains("s-title")) it.title = e.target.value;
+  else if (e.target.classList.contains("s-hotel")) it.hotelId = e.target.value;
+});
+
+$("#sItems").addEventListener("change", async e => {
+  if (e.target.dataset.sfile === undefined) return;
+  const it = secItems[+e.target.dataset.sfile];
+  const f = e.target.files[0];
+  if (!it || !f) return;
+  try {
+    it.blob = await resize(f, 900);
+    it.preview = null;
+    it.imageUrl = "";
+    renderSecItems();
+  } catch { toast("Could not read image"); }
+});
+
+async function saveSection() {
+  const heading = $("#sHeading").value.trim();
+  const order = Number($("#sOrder").value);
+  if (!Number.isFinite(order)) return toast("Enter a valid order number");
+  if (!secItems.length || secItems.some(it => !it.blob && !it.imageUrl)) return toast("Every banner needs an image");
+  const btn = $("#sSave");
+  btn.classList.add("loading");
+  btn.disabled = true;
+  try {
+    const sref = editSec ? doc(db, "sections", editSec.id) : doc(collection(db, "sections"));
+    const items = [];
+    for (let i = 0; i < secItems.length; i++) {
+      const it = secItems[i];
+      let imageUrl = it.imageUrl;
+      if (it.blob) {
+        const r = ref(storage, `sections/${sref.id}/${Date.now()}-${i}.jpg`);
+        await uploadBytes(r, it.blob, { contentType: "image/jpeg", cacheControl: "public,max-age=31536000" });
+        imageUrl = await getDownloadURL(r);
+      }
+      items.push({ imageUrl, title: (it.title || "").trim(), hotelId: it.hotelId || "" });
+    }
+    const d = { heading, order, active: $("#sActive").checked, items, updatedAt: serverTimestamp() };
+    if (editSec) await updateDoc(sref, d);
+    else await setDoc(sref, { ...d, createdAt: serverTimestamp() });
+    $("#sectionModal").classList.remove("open");
+    toast("Section saved");
+    await loadSections();
+  } catch (e) { console.error(e); toast("Could not save section"); }
+  btn.classList.remove("loading");
+  btn.disabled = false;
+}
+
+$("#sSave").addEventListener("click", saveSection);
+
+document.addEventListener("click", async e => {
+  let b;
+  if ((b = e.target.closest("[data-sedit]"))) return openSection(sections.find(s => s.id === b.dataset.sedit));
+  if ((b = e.target.closest("[data-sdel]"))) {
+    const s = sections.find(x => x.id === b.dataset.sdel);
+    if (!s || !confirm(`Delete section "${s.heading || "Untitled"}"? It will disappear from the home page.`)) return;
+    try { await deleteDoc(doc(db, "sections", s.id)); toast("Section deleted"); loadSections(); }
+    catch (err) { console.error(err); toast("Could not delete section"); }
+  }
+});
+
+document.addEventListener("change", async e => {
+  const t = e.target;
+  if (!t.dataset.sactive) return;
+  try {
+    await updateDoc(doc(db, "sections", t.dataset.sactive), { active: t.checked });
+    const s = sections.find(x => x.id === t.dataset.sactive);
+    if (s) s.active = t.checked;
+    renderSections();
+  } catch (err) { console.error(err); t.checked = !t.checked; toast("Could not update"); }
+});
+
 const loaders = {
   dashboard: loadDash,
   orders: async () => { await loadRiders(); return lists.orders.reset(filters.orders()); },
@@ -755,6 +913,7 @@ const loaders = {
   deleted: loadDeleted,
   timeouts: async () => renderTimeouts(),
   broadcast: async () => {},
+  sections: loadSections,
 };
 
 function setView(v) {
@@ -763,8 +922,8 @@ function setView(v) {
   Object.keys(TITLES).forEach(k => ($("#v" + k[0].toUpperCase() + k.slice(1)).hidden = k !== v));
   document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === v));
   $("#viewTitle").textContent = TITLES[v];
-  $("#addBtn").hidden = !(v === "hotels" || v === "foods");
-  $("#addBtn").textContent = v === "hotels" ? "+ Add hotel" : "+ Add item";
+  $("#addBtn").hidden = !(v === "hotels" || v === "foods" || v === "sections");
+  $("#addBtn").textContent = v === "hotels" ? "+ Add hotel" : v === "sections" ? "+ Add section" : "+ Add item";
   scrollTo(0, 0);
   loaders[v]();
 }
@@ -810,8 +969,9 @@ async function editCharge(id) {
   if (input === null) return;
   const charge = Number(input);
   if (!Number.isFinite(charge) || charge < 0) return toast("Enter a valid amount");
-  const base = o.subtotal ?? (o.total - (o.deliveryCharge || 0));
-  const data = { deliveryCharge: charge, total: base + charge };
+  const tipAmt = o.tip || 0;
+  const base = o.subtotal ?? (o.total - (o.deliveryCharge || 0) - tipAmt);
+  const data = { deliveryCharge: charge, total: base + charge + tipAmt };
   try {
     await updateDoc(doc(db, "orders", id), data);
     [lists.orders.items(), modalOrders].forEach(l => { const x = l.find(y => y.id === id); if (x) Object.assign(x, data); });
@@ -957,8 +1117,59 @@ function openFood(f) {
   $("#fStock").checked = f ? f.inStock !== false : true;
   setVeg(f ? f.veg !== false : true);
   foodPic.set(f?.imageUrl);
+  setVariants(f?.variants);
   $("#foodModal").classList.add("open");
 }
+
+const MAX_VARIANTS = 6;
+
+function addVarRow(n = "", p = "") {
+  const d = document.createElement("div");
+  d.className = "vr";
+  d.innerHTML = `<input class="vn" type="text" maxlength="20" placeholder="Name e.g. Half" value="${esc(n)}"><input class="vp" type="number" min="1" inputmode="numeric" placeholder="₹" value="${esc(p)}"><button type="button" class="x" data-vdel aria-label="Remove">✕</button>`;
+  $("#fVarRows").appendChild(d);
+}
+
+function syncVarUI() {
+  const on = $("#fVarOn").checked;
+  $("#fVarBox").hidden = !on;
+  $("#fPriceF").hidden = on;
+  $("#fOrigF").hidden = on;
+  $("#fVarAdd").hidden = $("#fVarRows").children.length >= MAX_VARIANTS;
+}
+
+function setVariants(list) {
+  const vs = Array.isArray(list) ? list : [];
+  $("#fVarRows").innerHTML = "";
+  vs.forEach(v => addVarRow(v.name, v.price));
+  $("#fVarOn").checked = vs.length > 0;
+  syncVarUI();
+}
+
+function readVariants() {
+  if (!$("#fVarOn").checked) return [];
+  const out = [];
+  for (const r of $("#fVarRows").children) {
+    const name = r.querySelector(".vn").value.trim();
+    const price = Number(r.querySelector(".vp").value);
+    if (!name || !(price > 0)) return null;
+    out.push({ name, price });
+  }
+  return out;
+}
+
+$("#fVarOn").addEventListener("change", () => {
+  if ($("#fVarOn").checked && !$("#fVarRows").children.length) { addVarRow("Half"); addVarRow("Full"); }
+  syncVarUI();
+});
+$("#fVarAdd").addEventListener("click", () => { addVarRow(); syncVarUI(); });
+$("#fVarRows").addEventListener("click", e => {
+  const b = e.target.closest("[data-vdel]");
+  if (!b) return;
+  b.parentElement.remove();
+  if (!$("#fVarRows").children.length) $("#fVarOn").checked = false;
+  syncVarUI();
+});
 
 async function saveFood() {
   const price = Number($("#fPrice").value);
@@ -966,11 +1177,17 @@ async function saveFood() {
   const name = $("#fName").value.trim();
   const hid = $("#fHotel").value;
   if (!name) return toast("Enter item name");
-  if (!(price > 0)) return toast("Enter a valid price");
+  const variants = readVariants();
+  if (variants === null) return toast("Fill every size name and price");
+  if (variants.length === 1) return toast("Add at least 2 sizes, or turn sizes off");
+  if (new Set(variants.map(v => v.name.toLowerCase())).size !== variants.length) return toast("Size names must be different");
+  if (!variants.length && !(price > 0)) return toast("Enter a valid price");
   if (!hotels.has(hid)) return toast("Select a hotel");
   const d = {
-    hotelId: hid, hotelName: hotels.get(hid).name, hotelApproved: hotels.get(hid).approved === true, name, description: $("#fDesc").value.trim(), price,
-    originalPrice: orig > price ? orig : null, category: $("#fCat").value, veg,
+    hotelId: hid, hotelName: hotels.get(hid).name, hotelApproved: hotels.get(hid).approved === true, name, description: $("#fDesc").value.trim(),
+    price: variants.length ? Math.min(...variants.map(v => v.price)) : price,
+    ...(variants.length || editFood?.variants?.length ? { variants } : {}),
+    originalPrice: !variants.length && orig > price ? orig : null, category: $("#fCat").value, veg,
      inStock: $("#fStock").checked
   };
   const btn = $("#fSave");
@@ -1153,7 +1370,7 @@ document.addEventListener("click", async e => {
   if ((b = t.closest("[data-udel]"))) return delUser(b.dataset.udel);
   if ((b = t.closest("[data-uorders]"))) return showUserOrders(b.dataset.uorders);
   if (t.classList.contains("modal-overlay") && t.id !== "pwModal") {
-    if (["hotelModal", "foodModal", "userModal"].includes(t.id) && !confirm("Discard changes?")) return;
+    if (["hotelModal", "foodModal", "userModal", "sectionModal"].includes(t.id) && !confirm("Discard changes?")) return;
     t.classList.remove("open");
   }
 });
@@ -1179,7 +1396,7 @@ $("#oStatus").innerHTML += STATUSES.map(s => `<option value="${s}">${LABEL[s]}</
 $("#fCatF").innerHTML += CATS.map(c => `<option>${c}</option>`).join("");
 $("#fCat").innerHTML = CATS.map(c => `<option>${c}</option>`).join("");
 document.querySelectorAll("[data-veg]").forEach(b => b.addEventListener("click", () => setVeg(b.dataset.veg === "1")));
-$("#addBtn").addEventListener("click", () => (view === "hotels" ? openHotel() : openFood()));
+$("#addBtn").addEventListener("click", () => (view === "hotels" ? openHotel() : view === "sections" ? openSection() : openFood()));
 $("#hSave").addEventListener("click", saveHotel);
 $("#fSave").addEventListener("click", saveFood);
 $("#uSave").addEventListener("click", saveUser);

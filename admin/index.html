@@ -45,6 +45,7 @@
       <button data-view="riders"><span><img class="ico" src="/assets/icons/scooter.svg" alt="scooter" /></span><b>Riders</b></button>
       <button data-view="hotels"><span><img class="ico" src="/assets/icons/building.svg" alt="Building" /></span><b>Hotels</b><i class="badge" id="pendBadge" hidden>0</i></button>
       <button data-view="foods"><span><img class="ico" src="/assets/icons/meals.svg" alt="Food" /></span><b>Foods</b></button>
+      <button data-view="sections"><span><img class="ico" src="/assets/icons/menu.svg" alt="Sections" /></span><b>Sections</b></button>
       <button data-view="users"><span><img class="ico" src="/assets/icons/users.svg" alt="Users" /></span><b>Users</b></button>
       <button data-view="deleted"><span><img class="ico" src="/assets/icons/trash.svg" alt="Trash" /></span><b>Deleted</b><i class="badge" id="delBadge" hidden>0</i></button>
     </nav>
@@ -138,6 +139,11 @@
       <div class="pager" id="foodPager"></div>
     </section>
 
+    <section id="vSections" hidden>
+      <p class="sub" style="margin-bottom:16px">Banner sections shown on the customer home page. Each banner can open a hotel when tapped. Lower order number shows first. Only active sections with at least one image are visible to customers.</p>
+      <div class="slist" id="sectionList"></div>
+    </section>
+
     <section id="vUsers" hidden>
       <div class="seg" id="uTabs">
         <button data-utab="" class="on">All</button>
@@ -207,8 +213,8 @@
       <div class="field"><label for="fName">Item name</label><input id="fName" type="text"></div>
       <div class="field"><label for="fDesc">Description</label><textarea id="fDesc" maxlength="120"></textarea></div>
       <div class="two">
-        <div class="field"><label for="fPrice">Price (₹)</label><input id="fPrice" type="number" min="1"></div>
-        <div class="field"><label for="fOrig">Original price</label><input id="fOrig" type="number" min="1"></div>
+        <div class="field" id="fPriceF"><label for="fPrice">Price (₹)</label><input id="fPrice" type="number" min="1"></div>
+        <div class="field" id="fOrigF"><label for="fOrig">Original price</label><input id="fOrig" type="number" min="1"></div>
       </div>
       <div class="two">
         <div class="field"><label for="fCat">Category</label><select id="fCat"></select></div>
@@ -219,7 +225,33 @@
         <div class="field"><label>Availability</label>
           <label class="open-sw in"><span>In stock</span><span class="sw"><input type="checkbox" id="fStock" checked><i></i></span></label></div>
       </div>
+      <div class="field vbox">
+        <label class="open-sw in"><span>Has sizes (Half / Full…)</span><span class="sw"><input type="checkbox" id="fVarOn"><i></i></span></label>
+        <div id="fVarBox" hidden>
+          <div id="fVarRows"></div>
+          <button type="button" class="link" id="fVarAdd">+ Add size</button>
+        </div>
+      </div>
       <button class="btn btn-green block" id="fSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="sectionModal">
+  <div class="modal wide">
+    <div class="modal-top"><h2 id="sTitle">Section</h2><button class="x" data-close="sectionModal" aria-label="Close">✕</button></div>
+    <div class="modal-pad">
+      <div class="field"><label for="sHeading">Heading (optional)</label><input id="sHeading" type="text" maxlength="40" placeholder="Today's offers"></div>
+      <div class="two">
+        <div class="field"><label for="sOrder">Order</label><input id="sOrder" type="number" step="1" value="1"></div>
+        <div class="field"><label>Visibility</label>
+          <label class="open-sw in"><span>Active</span><span class="sw"><input type="checkbox" id="sActive" checked><i></i></span></label></div>
+      </div>
+      <div class="field"><label>Banners</label>
+        <div id="sItems"></div>
+        <button type="button" class="link" id="sItemAdd">+ Add banner</button>
+      </div>
+      <button class="btn btn-green block" id="sSave">Save section</button>
     </div>
   </div>
 </div>
