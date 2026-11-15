@@ -347,7 +347,6 @@ function change(id, d) {
   if (!Object.keys(cart.items).length) cart = { hotelId: null, hotelName: "", items: {} };
   persist();
   foodList.redraw();
-  hvRedraw();
   if ($("#varOverlay").classList.contains("open")) renderPicker();
   renderCart(d > 0);
   if (cart.hotelId && deliveryQuote.hotelId !== cart.hotelId) refreshQuote();
@@ -514,8 +513,6 @@ function renderCart(pop) {
   $("#fabCartCount").textContent = n;
   if (pop) { c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); }
   $("#cartHotel").textContent = cart.hotelName;
-  $("#hvCartBar").hidden = !n;
-  $("#hvCart").textContent = `View cart · ${n} ${n === 1 ? "item" : "items"} · ${inr(cartTotal())}`;
   $("#drawerFoot").hidden = !list.length;
 const q = deliveryQuote;
 $("#cartDelLabel").textContent = "Delivery charge";
@@ -549,7 +546,6 @@ async function syncCart() {
     if (!cartList().length) cart = { hotelId: null, hotelName: "", items: {} };
     persist();
     foodList.redraw();
-    hvRedraw();
     renderCart();
   }
   return changed;
@@ -797,53 +793,6 @@ onSnapshot(query(collection(db, "sections"), where("active", "==", true)), snap 
   $("#promo").hidden = !secs.length;
 }, e => console.error(e));
 
-/* ---------- Hotel details overlay ---------- */
-const hv = { items: [], v: 0 };
-
-function hvRedraw() {
-  if (!$("#hvOverlay").classList.contains("open") || !hv.items.length) return;
-  $("#hvFoods").innerHTML = hv.items.map(foodCard).join("");
-}
-
-const closeHotel = () => $("#hvOverlay").classList.remove("open");
-
-async function openHotel(id) {
-  const v = ++hv.v;
-  hv.items = [];
-  $("#hvHead").innerHTML = '<div class="media"></div>';
-  $("#hvFoods").innerHTML = Array(4).fill('<div class="sk"><div class="media"></div><div class="body"><i></i><i></i></div></div>').join("");
-  $("#hvOverlay").classList.add("open");
-  $("#hvOverlay .modal").scrollTop = 0;
-  try {
-    const [hs, fs] = await Promise.all([
-      getDoc(doc(db, "hotels", id)),
-      getDocs(query(collection(db, "foods"), where("hotelApproved", "==", true), where("hotelId", "==", id)))
-    ]);
-    if (v !== hv.v) return;
-    if (!hs.exists()) { closeHotel(); return toast("Hotel not found"); }
-    const h = { id: hs.id, ...hs.data() };
-    hv.items = fs.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    $("#hvHead").innerHTML = `
-<div class="media">${media(h)}${h.isOpen === false ? '<span class="tag">Closed</span>' : ""}</div>
-<div class="hv-info">
-  <h2>${esc(h.name)}</h2>
-  <p>${esc(h.cuisine)}</p>
-  ${h.fssai ? `<p>fssai: ${esc(h.fssai)}</p>` : ""}
-  <div class="meta"><span class="rate">${h.rating ? "★ " + esc(h.rating) : "New"}</span><span>${esc(h.deliveryTime || "30–40 min")}</span>${h.area ? `<span>${esc(h.area)}</span>` : ""}</div>
-</div>
-<div class="hv-sub">Menu</div>`;
-    $("#hvFoods").innerHTML = hv.items.length ? hv.items.map(foodCard).join("") : '<div class="search-empty">No foods available yet.</div>';
-  } catch (e) {
-    console.error(e);
-    if (v !== hv.v) return;
-    $("#hvFoods").innerHTML = '<div class="search-empty">Could not load this hotel. Try again.</div>';
-  }
-}
-
-$("#hvClose").addEventListener("click", closeHotel);
-$("#hvOverlay").addEventListener("click", e => { if (e.target.id === "hvOverlay") closeHotel(); });
-$("#hvCart").addEventListener("click", () => { closeHotel(); openCart(); });
-
 /* ---------- Food variant picker ---------- */
 let pickId = null;
 
@@ -964,7 +913,12 @@ document.addEventListener("click", async e => {
   if ((b = t.closest("[data-pick]"))) return openPicker(b.dataset.pick);
   if ((b = t.closest("[data-add]"))) return change(b.dataset.add, 1);
   if ((b = t.closest("[data-dec]"))) return change(b.dataset.dec, -1);
-  if ((b = t.closest("[data-hotel]"))) return openHotel(b.dataset.hotel);
+  if ((b = t.closest("[data-hotel]"))) {
+    filt.hotel = b.dataset.hotel;
+    filt.hotelName = b.dataset.name || "";
+    await applyFilters();
+    return $("#menu").scrollIntoView({ behavior: "smooth" });
+  }
   if ((b = t.closest("[data-cat]"))) { filt.cat = b.dataset.cat; return applyFilters(); }
   if ((b = t.closest("[data-act]"))) {
     $("#acctMenu").classList.remove("open");

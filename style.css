@@ -346,19 +346,6 @@ footer{background:var(--ink);color:rgba(255,255,255,.6);padding:60px 60px 32px}
 .promo-card span{position:absolute;left:0;right:0;bottom:0;padding:26px 14px 12px;background:linear-gradient(transparent,rgba(0,0,0,.65));color:#fff;font-size:14px;font-weight:600}
 body.searching #promo{display:none}
 
-/* ===== Hotel overlay ===== */
-.modal.wide{width:min(960px,100%)}
-.hv-bar{position:sticky;top:0;z-index:3;height:0;display:flex;justify-content:flex-end;padding:0 14px}
-.hv-bar .x{margin-top:14px;background:rgba(255,255,255,.92);box-shadow:var(--sh-sm)}
-#hvHead .media{height:200px}
-.hv-info{padding:16px 24px 0}
-.hv-info h2{font-size:22px}
-.hv-info p{font-size:13px;color:var(--muted);margin-top:4px}
-.hv-info .meta{margin-top:10px}
-.hv-sub{padding:20px 24px 0;font-size:15px;font-weight:700}
-.hv-foods{padding:14px 24px 24px}
-.hv-cart{position:sticky;bottom:0;padding:12px 24px;background:var(--white);border-top:1px solid var(--line)}
-
 /* ===== Variant picker ===== */
 #varOverlay{z-index:340}
 .modal.var{width:min(420px,100%)}
@@ -399,8 +386,4 @@ body.searching #promo{display:none}
 @media(max-width:600px){
   .promo + .section{padding-top:36px}
   .promo-card{height:140px}
-  .hv-info{padding:14px 16px 0}
-  .hv-sub{padding:16px 16px 0}
-  .hv-foods{padding:12px 14px 18px}
-  .hv-cart{padding:10px 16px}
 }
