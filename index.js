@@ -529,10 +529,36 @@ $("#cartTotal").textContent = inr(cartTotal() + q.charge);
     </div>`).join("") : '<div class="cart-empty"><b><img class="ico" src="/assets/icons/cart.svg" alt="cart"></b>Your cart is empty.<br>Add something tasty!</div>';
 }
 
+/* re-check cart lines against live food data (sizes/prices may have changed) */
+async function syncCart() {
+  const ids = [...new Set(cartList().map(i => i.foodId || i.id))];
+  let changed = false;
+  await Promise.all(ids.map(async fid => {
+    let f;
+    try { const s = await getDoc(doc(db, "foods", fid)); f = s.exists() ? s.data() : null; } catch { return; }
+    const vs = f ? vars(f) : [];
+    for (const [key, it] of Object.entries(cart.items)) {
+      if ((it.foodId || it.id) !== fid) continue;
+      const v = it.variant ? vs.find(x => x.name === it.variant) : null;
+      if (!f || (it.variant && !v) || (!it.variant && vs.length)) { delete cart.items[key]; changed = true; continue; }
+      const p = it.variant ? +v.price : f.price;
+      if (p !== it.price) { it.price = p; changed = true; }
+    }
+  }));
+  if (changed) {
+    if (!cartList().length) cart = { hotelId: null, hotelName: "", items: {} };
+    persist();
+    foodList.redraw();
+    hvRedraw();
+    renderCart();
+  }
+  return changed;
+}
+
 const openCart = () => {
   $("#overlay").classList.add("open");
   $("#drawer").classList.add("open");
-  if (cartList().length) refreshQuote();
+  if (cartList().length) { refreshQuote(); syncCart().then(c => c && toast("Some items in your cart changed")); }
 };
 const closeCart = () => { $("#overlay").classList.remove("open"); $("#drawer").classList.remove("open"); };
 
@@ -545,6 +571,12 @@ async function checkout() {
   btn.disabled = true;
   btn.classList.add("loading");
   btn.textContent = "Getting location…";
+  if (await syncCart()) {
+    btn.disabled = false;
+    btn.classList.remove("loading");
+    btn.textContent = label;
+    return toast("Some items in your cart changed. Please check your cart.");
+  }
   try {
     await loadClosed();
     if (closedIds.has(cart.hotelId)) return toast(`${cart.hotelName} is closed right now`);
