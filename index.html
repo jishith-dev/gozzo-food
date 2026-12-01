@@ -1,350 +1,393 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Gozzo — Food from the best kitchens, at your door</title>
-<meta name="description" content="Order food online from the best local hotels and kitchens in Chakkarakkal, Kannur. Fast delivery, fresh meals, cash on delivery.">
-<link rel="icon" href="/assets/favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png">
-<link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
-<link rel="manifest" href="/assets/site.webmanifest">
-<meta name="theme-color" content="#1d8c52">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=6">
-</head>
-<body>
 
-<header id="hdr">
-  <a href="#top" class="logo">Go<em>zzo</em></a>
-  <nav class="nav-links">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gozzo — Food from the best kitchens, at your door</title>
+  <meta name="description" content="Order food online from the best local hotels and kitchens in Chakkarakkal, Kannur. Fast delivery, fresh meals, cash on delivery.">
+  <link rel="icon" href="/assets/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+  <link rel="manifest" href="/assets/site.webmanifest">
+  <meta name="theme-color" content="#1d8c52">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=6">
+</head>
+
+<body>
+  
+  <header id="hdr">
+    <a href="#top" class="logo">Go<em>zzo</em></a>
+    <nav class="nav-links">
+      <a href="#hotels">Hotels</a>
+      <a href="#menu">Menu</a>
+      <a href="#" data-track>Track order</a>
+      <a href="#how">How it works</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <div class="nav-right">
+      <div class="acct">
+        <button class="acct-btn" id="acctBtn">Sign in</button>
+        <div class="acct-menu" id="acctMenu"></div>
+      </div>
+      <button class="icon-btn" data-track aria-label="Track order">
+        <svg viewBox="0 0 24 24">
+          <path d="M21 8 12 3 3 8v8l9 5 9-5z" />
+          <path d="M3 8l9 5 9-5" />
+          <path d="M12 13v8" />
+        </svg>
+      </button>
+      <button class="icon-btn" id="cartBtn" aria-label="Open cart">
+        <svg viewBox="0 0 24 24">
+          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+          <path d="M3 6h18" />
+          <path d="M16 10a4 4 0 0 1-8 0" />
+        </svg>
+        <span class="count" id="cartCount">0</span>
+      </button>
+      <!--   <a id="fabPhone" class="icon-btn" href="#" aria-label="Call us">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+  </svg>
+</a>-->
+      <button class="hamburger" id="ham" aria-label="Menu"><span></span><span></span><span></span></button>
+    </div>
+  </header>
+  
+  <nav class="mobile-menu" id="mob">
     <a href="#hotels">Hotels</a>
     <a href="#menu">Menu</a>
     <a href="#" data-track>Track order</a>
     <a href="#how">How it works</a>
     <a href="#contact">Contact</a>
   </nav>
-  <div class="nav-right">
-    <div class="acct">
-      <button class="acct-btn" id="acctBtn">Sign in</button>
-      <div class="acct-menu" id="acctMenu"></div>
-    </div>
-    <button class="icon-btn" data-track aria-label="Track order">
-      <svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>
-    </button>
-    <button class="icon-btn" id="cartBtn" aria-label="Open cart">
-      <svg viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-      <span class="count" id="cartCount">0</span>
-    </button>
-<!--   <a id="fabPhone" class="icon-btn" href="#" aria-label="Call us">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
-  </svg>
-</a>-->
-    <button class="hamburger" id="ham" aria-label="Menu"><span></span><span></span><span></span></button>
-  </div>
-</header>
-
-<nav class="mobile-menu" id="mob">
-  <a href="#hotels">Hotels</a>
-  <a href="#menu">Menu</a>
-  <a href="#" data-track>Track order</a>
-  <a href="#how">How it works</a>
-  <a href="#contact">Contact</a>
-</nav>
-
-<main id="top">
-  <section class="hero">
-    <div class="hero-text">
-      <span class="eyebrow"><i class="pulse"></i> Now delivering in Chakkarakkal</span>
-      <h1><span>Hungry?</span> Get it <span>hot</span>, fast &amp; fresh.</h1>
-      <p>Order from local hotels and kitchens. Pay cash on delivery and track your order.</p>
-
-      <!-- hidden now. once we have real stats we can provide stats
+  
+  <main id="top">
+    <section class="hero">
+      <div class="hero-text">
+        <span class="eyebrow"><i class="pulse"></i> Now delivering in Chakkarakkal</span>
+        <h1><span>Hungry?</span> Get it <span>hot</span>, fast &amp; fresh.</h1>
+        <p>Order from local hotels and kitchens. Pay cash on delivery and track your order.</p>
+        
+        <!-- hidden now. once we have real stats we can provide stats
       <div class="stats hidden">
         <div><strong>10+</strong><small>Partner hotels</small></div>
         <div><strong>&lt;40 min</strong><small>Avg. delivery</small></div>
         <div><strong>4.8★</strong><small>Customer rating</small></div>
       </div>
       -->
-    </div>
-
-    <div class="search-section" id="searchSection">
-      <div class="search-wrap">
-        <div class="search-box">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="11" cy="11" r="7"></circle>
-            <path d="m16 16 4 4"></path>
-          </svg>
-          <input
-            id="searchInput"
-            type="search"
-            placeholder="Search biryani, pizza, hotels..."
-            autocomplete="off"
-            aria-label="Search hotels and foods"
-          >
-          <button id="searchClear" type="button" aria-label="Clear search" hidden>✕</button>
-        </div>
-
-        <p class="search-hint" id="searchHint">Try “Biryani”, “Pizza” or a hotel name.</p>
-
-        <div class="quick-chips" id="quickChips">
-          <button type="button" data-q="Biryani">Biryani</button>
-          <button type="button" data-q="Pizza">Pizza</button>
-          <button type="button" data-q="Burger">Burgers</button>
-          <button type="button" data-q="Noodles">Noodles</button>
-          <button type="button" data-q="Dosa">Dosa</button>
-        </div>
-
-        <div id="searchResults" hidden>
-          <div class="search-result-group">
-            <div class="search-result-head">
-              <h3>Hotels</h3>
-              <span id="searchHotelCount">0 results</span>
-            </div>
-            <div class="grid hotels" id="searchHotelGrid"></div>
+      </div>
+      
+      <div class="search-section" id="searchSection">
+        <div class="search-wrap">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m16 16 4 4"></path>
+            </svg>
+            <input id="searchInput" type="search" placeholder="Search biryani, pizza, hotels..." autocomplete="off" aria-label="Search hotels and foods">
+            <button id="searchClear" type="button" aria-label="Clear search" hidden>✕</button>
           </div>
-
-          <div class="search-result-group">
-            <div class="search-result-head">
-              <h3>Foods</h3>
-              <span id="searchFoodCount">0 results</span>
+          
+          <p class="search-hint" id="searchHint">Try “Biryani”, “Pizza” or a hotel name.</p>
+          
+          <div class="quick-chips" id="quickChips">
+            <button type="button" data-q="Biryani">Biryani</button>
+            <button type="button" data-q="Pizza">Pizza</button>
+            <button type="button" data-q="Burger">Burgers</button>
+            <button type="button" data-q="Noodles">Noodles</button>
+            <button type="button" data-q="Dosa">Dosa</button>
+          </div>
+          
+          <div id="searchResults" hidden>
+            <div class="search-result-group">
+              <div class="search-result-head">
+                <h3>Hotels</h3>
+                <span id="searchHotelCount">0 results</span>
+              </div>
+              <div class="grid hotels" id="searchHotelGrid"></div>
             </div>
-            <div class="grid foods" id="searchFoodGrid"></div>
+            
+            <div class="search-result-group">
+              <div class="search-result-head">
+                <h3>Foods</h3>
+                <span id="searchFoodCount">0 results</span>
+              </div>
+              <div class="grid foods" id="searchFoodGrid"></div>
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  </section>
-
-  <section class="section promo" id="promo" hidden>
-    <div id="promoBox"></div>
-  </section>
-
-  <section class="section" id="hotels">
-    <div class="head">
-      <div><span class="label">Partners</span><h2>Popular hotels</h2></div>
-    </div>
-    <div class="grid hotels" id="hotelGrid"></div>
-    <div class="pager" id="hotelPager"></div>
-  </section>
-
-  <section class="section alt" id="menu">
-    <div class="head">
-      <div><span class="label">Menu</span><h2 id="menuTitle">What are you craving?</h2></div>
-      <button class="pill-clear" id="hotelChip" hidden></button>
-    </div>
-    <div class="filters">
-      <div class="cats" id="cats"></div>
-      <button class="veg-toggle" id="vegBtn"><i></i> Veg only</button>
-    </div>
-    <div class="grid foods" id="foodGrid"></div>
-    <div class="pager" id="foodPager"></div>
-  </section>
-
-  <section class="section" id="how">
-    <div class="head"><div><span class="label">Process</span><h2>How it works</h2></div></div>
-    <div class="steps">
-      <div class="step"><b>1</b><h3>Pick a hotel</h3><p>Browse kitchens near you and open their menu.</p></div>
-      <div class="step"><b>2</b><h3>Add your food</h3><p>Build your cart from a single hotel in a few taps.</p></div>
-      <div class="step"><b>3</b><h3>Confirm details</h3><p>Sign in once and we remember your address.</p></div>
-      <div class="step"><b>4</b><h3>Enjoy</h3><p>Pay cash on delivery when it reaches your door.</p></div>
-    </div>
-  </section>
-</main>
-
-<footer id="contact">
-  <div class="foot-grid">
-    <div>
-      <a href="#top" class="logo">Go<em>zzo</em></a>
-      <p>Food from your neighbourhood's best hotels, delivered quickly and reliably.</p>
-    </div>
-    <div>
-      <h4>Explore</h4>
-      <a href="#hotels">Hotels</a>
-      <a href="#menu">Menu</a>
-      <a href="#how">How it works</a>
-    </div>
-    <div>
-      <h4>Partner with us</h4>
-      <a target="_blank" href="https://gozzo-partner.web.app">Register your hotel</a>
-      <a target="_blank" href="https://gozzo-rider.web.app">Deliver with Gozzo</a>
-    </div>
-    <div>
-      <h4>Need help?</h4>
-      <p class="foot-help">Problem with an order? Call or WhatsApp us and we'll sort it out.</p>
-      <a id="footPhone" href="#">Call us</a>
-      <a id="footWa" href="#" target="_blank" rel="noopener">WhatsApp</a>
-      <span>Chakkarakkal, Kannur, Kerala</span>
-    </div>
-  </div>
-  <div class="foot-bottom">
-    <span>&copy; <span id="year"></span> Gozzo. Cash on delivery available</span>
-    <nav class="foot-legal">
-      <a href="terms.html">Terms &amp; Conditions</a>
-      <a href="privacy.html">Privacy Policy</a>
-    </nav>
-  </div>
-</footer>
-
-<div class="fab">
-  <a id="fabWa" class="fab-btn wa" href="#" target="_blank" rel="noopener" aria-label="WhatsApp">
-    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
-  </a>
-<a id="fabCart" class="fab-btn call" href="#" aria-label="Open cart">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
-    <path d="M3 6h18"/>
-    <path d="M16 10a4 4 0 0 1-8 0"/>
-  </svg>
-  <span class="count" id="fabCartCount">0</span>
-</a>
-</div>
-
-<div class="overlay" id="overlay"></div>
-<aside class="drawer" id="drawer">
-  <div class="drawer-head">
-    <div><h2>Your cart</h2><small id="cartHotel"></small></div>
-    <button class="x" id="cartClose" aria-label="Close">✕</button>
-  </div>
-  <div class="drawer-body" id="drawerBody"></div>
-  <div class="drawer-foot" id="drawerFoot" hidden>
-<div class="total"><span id="cartDelLabel">Delivery charge</span><strong id="cartDel">₹0</strong></div>
-<div class="total"><span>Total</span><strong id="cartTotal">₹0</strong></div>
-    <button class="btn btn-green" id="checkoutBtn">Checkout</button>
-  </div>
-</aside>
-
-<div class="modal-overlay" id="authOverlay">
-  <div class="modal">
-    <button class="x abs" id="authClose" aria-label="Close">✕</button>
-    <div class="modal-pad">
-      <h2>Welcome to Gozzo</h2>
-      <p class="sub">Sign in to save your details and order faster.</p>
-      <div class="tabs">
-        <button type="button" data-tab="login" class="on">Log in</button>
-        <button type="button" data-tab="signup">Sign up</button>
+    </section>
+    
+    <section class="section promo" id="promo" hidden>
+      <div id="promoBox"></div>
+    </section>
+    
+    <section class="section" id="hotels">
+      <div class="head">
+        <div><span class="label">Partners</span>
+          <h2>Popular hotels</h2>
+        </div>
       </div>
-      <form id="authForm" novalidate>
-        <div class="field" id="aNameField" hidden><label for="aName">Full name</label><input id="aName" type="text" autocomplete="name"></div>
-        <div class="field"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email"></div>
-        <div class="field"><label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password"></div>
-        
-<p class="sub" id="authTerms" hidden>
-  By creating an account, you agree to our
-  <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>
-  and
-  <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.
-</p>
-
-        <p class="msg" id="authMsg"></p>
-        <button class="btn btn-green block" id="authSubmit" type="submit">Log in</button>
-        <button class="link" id="authForgot" type="button">Forgot password?</button>
-      </form>
-      <div class="or"><span>or</span></div>
-      <button class="btn btn-ghost block" id="authGuest" type="button">Continue as guest</button>
+      <div class="grid hotels" id="hotelGrid"></div>
+      <div class="pager" id="hotelPager"></div>
+    </section>
+    
+    <section class="section alt" id="menu">
+      <div class="head">
+        <div><span class="label">Menu</span>
+          <h2 id="menuTitle">What are you craving?</h2>
+        </div>
+        <button class="pill-clear" id="hotelChip" hidden></button>
+      </div>
+      <div class="filters">
+        <div class="cats" id="cats"></div>
+        <button class="veg-toggle" id="vegBtn"><i></i> Veg only</button>
+      </div>
+      <div class="grid foods" id="foodGrid"></div>
+      <div class="pager" id="foodPager"></div>
+    </section>
+    
+    <section class="section" id="how">
+      <div class="head">
+        <div><span class="label">Process</span>
+          <h2>How it works</h2>
+        </div>
+      </div>
+      <div class="steps">
+        <div class="step"><b>1</b>
+          <h3>Pick a hotel</h3>
+          <p>Browse kitchens near you and open their menu.</p>
+        </div>
+        <div class="step"><b>2</b>
+          <h3>Add your food</h3>
+          <p>Build your cart from a single hotel in a few taps.</p>
+        </div>
+        <div class="step"><b>3</b>
+          <h3>Confirm details</h3>
+          <p>Sign in once and we remember your address.</p>
+        </div>
+        <div class="step"><b>4</b>
+          <h3>Enjoy</h3>
+          <p>Pay cash on delivery when it reaches your door.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+  
+  <footer id="contact">
+    <div class="foot-grid">
+      <div>
+        <a href="#top" class="logo">Go<em>zzo</em></a>
+        <p>Food from your neighbourhood's best hotels, delivered quickly and reliably.</p>
+      </div>
+      <div>
+        <h4>Explore</h4>
+        <a href="#hotels">Hotels</a>
+        <a href="#menu">Menu</a>
+        <a href="#how">How it works</a>
+      </div>
+      <div>
+        <h4>Partner with us</h4>
+        <a target="_blank" href="https://gozzo-partner.web.app">Register your hotel</a>
+        <a target="_blank" href="https://gozzo-rider.web.app">Deliver with Gozzo</a>
+      </div>
+      <div>
+        <h4>Need help?</h4>
+        <p class="foot-help">Problem with an order? Call or WhatsApp us and we'll sort it out.</p>
+        <a id="footPhone" href="#">Call us</a>
+        <a id="footWa" href="#" target="_blank" rel="noopener">WhatsApp</a>
+        <span>Chakkarakkal, Kannur, Kerala</span>
+      </div>
     </div>
+    <div class="foot-bottom">
+      <span>&copy; <span id="year"></span> Gozzo. Cash on delivery available</span>
+      <nav class="foot-legal">
+        <a href="terms.html">Terms &amp; Conditions</a>
+        <a href="privacy.html">Privacy Policy</a>
+      </nav>
+    </div>
+  </footer>
+  
+  <div class="fab">
+    <a id="fabWa" class="fab-btn wa" href="#" target="_blank" rel="noopener" aria-label="WhatsApp">
+      <svg viewBox="0 0 24 24" fill="currentColor">
+        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" />
+      </svg>
+    </a>
+    <a id="fabCart" class="fab-btn call" href="#" aria-label="Open cart">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+        <path d="M3 6h18" />
+        <path d="M16 10a4 4 0 0 1-8 0" />
+      </svg>
+      <span class="count" id="fabCartCount">0</span>
+    </a>
   </div>
-</div>
-
-<div class="modal-overlay" id="coOverlay">
-  <div class="modal">
-    <div id="coForm">
-      <div class="modal-top"><h2>Delivery details</h2><button class="x" id="coClose" aria-label="Close">✕</button></div>
+  
+  <div class="overlay" id="overlay"></div>
+  <aside class="drawer" id="drawer">
+    <div class="drawer-head">
+      <div>
+        <h2>Your cart</h2><small id="cartHotel"></small>
+      </div>
+      <button class="x" id="cartClose" aria-label="Close">✕</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+    <div class="drawer-foot" id="drawerFoot" hidden>
+      <div class="total"><span id="cartDelLabel">Delivery charge</span><strong id="cartDel">₹0</strong></div>
+      <div class="total"><span>Total</span><strong id="cartTotal">₹0</strong></div>
+      <button class="btn btn-green" id="checkoutBtn">Checkout</button>
+    </div>
+  </aside>
+  
+  <div class="modal-overlay" id="authOverlay">
+    <div class="modal">
+      <button class="x abs" id="authClose" aria-label="Close">✕</button>
       <div class="modal-pad">
-        <p class="sub" id="coHint"></p>
-        <div class="field"><label for="cName">Full name</label><input id="cName" type="text" autocomplete="name"></div>
-        <div class="field"><label for="cPhone">Phone number</label><input id="cPhone" type="tel" autocomplete="tel" placeholder="+91 98765 43210"></div>
-        <div class="field"><label for="cPlace">Place / Area</label><input id="cPlace" type="text" placeholder="e.g. Chakkarakkal"></div>
-        <div class="field"><label for="cAddress">Full address</label><textarea id="cAddress" placeholder="House no., street, landmark, pincode"></textarea></div>
-        <button type="button" class="link map-btn" id="mapOpen"><img class="ico" src="assets/icons/location.svg" alt=""> Pick on map</button>
-        <div class="field"><label for="cNote">Note for the hotel (optional)</label><input id="cNote" type="text" placeholder="Less spicy, extra raita…"></div>
-        <div class="geo" id="geoBox"><span id="geoText"></span><button type="button" class="link" id="geoBtn"><img class="ico" src="assets/icons/location.svg" alt="Location"> Check my location</button></div>
-        <div class="geo warn" id="geoWarn" hidden>
-          <p id="geoWarnText"></p>
-          <div class="geo-actions"><button type="button" class="btn btn-ghost" id="geoCancel">Cancel</button><button type="button" class="btn btn-green" id="geoGo">Continue anyway</button></div>
+        <h2>Welcome to Gozzo</h2>
+        <p class="sub" id="authSub">Enter your mobile number to log in or sign up.</p>
+        <form id="authForm" novalidate>
+          <div id="authPhoneStep">
+            <div class="field"><label for="aPhone">Mobile number (+91)</label><input id="aPhone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="98765 43210"></div>
+          </div>
+          <div id="authOtpStep" hidden>
+            <div class="field"><label for="aOtp">OTP</label><input id="aOtp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"></div>
+          </div>
+          
+          <p class="sub" id="authTerms">
+            By continuing, you agree to our
+            <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>
+            and
+            <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.
+          </p>
+          
+          <p class="msg" id="authMsg"></p>
+          <button class="btn btn-green block" id="authSubmit" type="submit">Send OTP</button>
+          <button class="link" id="authResend" type="button" hidden>Resend OTP</button>
+          <button class="link" id="authChange" type="button" hidden>Change number</button>
+          <div id="recaptcha-container"></div>
+        </form>
+        <div class="or"><span>or</span></div>
+        <button class="btn btn-ghost block" id="authGuest" type="button">Continue as guest</button>
+      </div>
+    </div>
+  </div>
+  
+  <div class="modal-overlay" id="coOverlay">
+    <div class="modal">
+      <div id="coForm">
+        <div class="modal-top">
+          <h2>Delivery details</h2><button class="x" id="coClose" aria-label="Close">✕</button>
         </div>
-        <div class="pay"><b>Payment</b><span>Cash on delivery</span></div>
-
-<div class="tipbox" id="tipBox">
-  <b>Add a tip to say thanks <small>(optional)</small></b>
-  <div class="tip-chips" id="tipChips">
-    <button type="button" data-tip="10">₹10</button>
-    <button type="button" data-tip="20">₹20</button>
-    <button type="button" data-tip="30">₹30</button>
-    <button type="button" data-tip="40">₹40</button>
-    <button type="button" data-tip="50">₹50</button>
-    <button type="button" data-tip="custom">Custom</button>
-  </div>
-  <input id="tipCustom" type="number" inputmode="numeric" min="1" max="500" placeholder="Enter tip amount (₹)" hidden>
-</div>
-
-<div class="summary" id="coSummary"></div>
-<p class="sub">
-  By placing your order, you acknowledge our
-  <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>
-  and
-  <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>,
-  including applicable ordering, cancellation and refund policies.
-</p>
-<button class="btn btn-green block" id="placeBtn">Place order</button>
-
+        <div class="modal-pad">
+          <p class="sub" id="coHint"></p>
+          <div class="field"><label for="cName">Full name</label><input id="cName" type="text" autocomplete="name"></div>
+          <div class="field"><label for="cPhone">Phone number</label><input id="cPhone" type="tel" autocomplete="tel" placeholder="+91 98765 43210"></div>
+          <div class="field"><label for="cPlace">Place / Area</label><input id="cPlace" type="text" placeholder="e.g. Chakkarakkal"></div>
+          <div class="field"><label for="cAddress">Full address</label><textarea id="cAddress" placeholder="House no., street, landmark, pincode"></textarea></div>
+          <button type="button" class="link map-btn" id="mapOpen"><img class="ico" src="assets/icons/location.svg" alt=""> Pick on map</button>
+          <div class="field"><label for="cNote">Note for the hotel (optional)</label><input id="cNote" type="text" placeholder="Less spicy, extra raita…"></div>
+          <div class="geo" id="geoBox"><span id="geoText"></span><button type="button" class="link" id="geoBtn"><img class="ico" src="assets/icons/location.svg" alt="Location"> Check my location</button></div>
+          <div class="geo warn" id="geoWarn" hidden>
+            <p id="geoWarnText"></p>
+            <div class="geo-actions"><button type="button" class="btn btn-ghost" id="geoCancel">Cancel</button><button type="button" class="btn btn-green" id="geoGo">Continue anyway</button></div>
+          </div>
+          <div class="pay"><b>Payment</b><span>Cash on delivery</span></div>
+          
+          <div class="tipbox" id="tipBox">
+            <b>Add a tip to say thanks <small>(optional)</small></b>
+            <div class="tip-chips" id="tipChips">
+              <button type="button" data-tip="10">₹10</button>
+              <button type="button" data-tip="20">₹20</button>
+              <button type="button" data-tip="30">₹30</button>
+              <button type="button" data-tip="40">₹40</button>
+              <button type="button" data-tip="50">₹50</button>
+              <button type="button" data-tip="custom">Custom</button>
+            </div>
+            <input id="tipCustom" type="number" inputmode="numeric" min="1" max="500" placeholder="Enter tip amount (₹)" hidden>
+          </div>
+          
+          <div class="summary" id="coSummary"></div>
+          <p class="sub">
+            By placing your order, you acknowledge our
+            <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>
+            and
+            <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>,
+            including applicable ordering, cancellation and refund policies.
+          </p>
+          <button class="btn btn-green block" id="placeBtn">Place order</button>
+          
+        </div>
       </div>
-    </div>
-    <div id="coDone" class="done" hidden>
-<div class="big"><img class="ico ico-lg" src="assets/icons/popper.svg" alt=""></div>
-      <h2>Order placed!</h2>
-      <p id="doneMsg"></p>
-      <button class="btn btn-green" id="doneBtn">Back to menu</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal-overlay" id="trOverlay">
-  <div class="modal">
-    <div class="modal-top"><h2>Track orders</h2><div class="acts"><button class="x" id="trRefresh" aria-label="Refresh">↻</button><br><button class="x" id="trClose" aria-label="Close">✕</button></div></div>
-    <div class="modal-pad" id="trBody"></div>
-  </div>
-</div>
-
-<div class="modal-overlay" id="varOverlay">
-  <div class="modal var">
-    <div class="modal-top"><div><h2 id="varTitle"></h2><small class="vby" id="varBy"></small></div><button class="x" id="varClose" aria-label="Close">✕</button></div>
-    <div class="modal-pad">
-      <div class="var-list" id="varList"></div>
-      <button class="btn btn-green block" id="varDone">Done</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal-overlay" id="mapOverlay">
-  <div class="modal map-modal">
-    <div class="modal-top"><h2>Pin your location</h2><button class="x" id="mapClose" aria-label="Close">✕</button></div>
-    <div class="map-wrap"><div id="mapView"></div><i class="map-pin"></i></div>
-    <div class="modal-pad">
-      <p class="sub" id="mapAddr">Move the map so the pin is on your door.</p>
-      <div class="map-actions">
-        <button type="button" class="btn btn-ghost" id="mapMe">Use my location</button>
-        <button type="button" class="btn btn-green" id="mapOk">Confirm</button>
+      <div id="coDone" class="done" hidden>
+        <div class="big"><img class="ico ico-lg" src="assets/icons/popper.svg" alt=""></div>
+        <h2>Order placed!</h2>
+        <p id="doneMsg"></p>
+        <button class="btn btn-green" id="doneBtn">Back to menu</button>
       </div>
     </div>
   </div>
-</div>
-
-<div class="toast" id="toast"></div>
-
-<script>
-document.getElementById('quickChips').addEventListener('click', function (e) {
-  var b = e.target.closest('button[data-q]');
-  if (!b) return;
-  var i = document.getElementById('searchInput');
-  i.value = b.dataset.q;
-  i.dispatchEvent(new Event('input', { bubbles: true }));
-  i.focus();
-});
-</script>
-<script type="module" src="index.js"></script>
+  
+  <div class="modal-overlay" id="trOverlay">
+    <div class="modal">
+      <div class="modal-top">
+        <h2>Track orders</h2>
+        <div class="acts"><button class="x" id="trRefresh" aria-label="Refresh">↻</button><br><button class="x" id="trClose" aria-label="Close">✕</button></div>
+      </div>
+      <div class="modal-pad" id="trBody"></div>
+    </div>
+  </div>
+  
+  <div class="modal-overlay" id="varOverlay">
+    <div class="modal var">
+      <div class="modal-top">
+        <div>
+          <h2 id="varTitle"></h2><small class="vby" id="varBy"></small>
+        </div><button class="x" id="varClose" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-pad">
+        <div class="var-list" id="varList"></div>
+        <button class="btn btn-green block" id="varDone">Done</button>
+      </div>
+    </div>
+  </div>
+  
+  <div class="modal-overlay" id="mapOverlay">
+    <div class="modal map-modal">
+      <div class="modal-top">
+        <h2>Pin your location</h2><button class="x" id="mapClose" aria-label="Close">✕</button>
+      </div>
+      <div class="map-wrap">
+        <div id="mapView"></div><i class="map-pin"></i>
+      </div>
+      <div class="modal-pad">
+        <p class="sub" id="mapAddr">Move the map so the pin is on your door.</p>
+        <div class="map-actions">
+          <button type="button" class="btn btn-ghost" id="mapMe">Use my location</button>
+          <button type="button" class="btn btn-green" id="mapOk">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="toast" id="toast"></div>
+  
+  <script>
+    document.getElementById('quickChips').addEventListener('click', function(e) {
+      var b = e.target.closest('button[data-q]');
+      if (!b) return;
+      var i = document.getElementById('searchInput');
+      i.value = b.dataset.q;
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+      i.focus();
+    });
+  </script>
+  <script type="module" src="index.js"></script>
 </body>
+
 </html>

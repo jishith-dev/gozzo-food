@@ -585,7 +585,9 @@ async function checkout() {
 
     const p = session.user ? session.profile || {} : {};
     $("#cName").value = p.name || "";
-    $("#cPhone").value = p.phone || "";
+    const verifiedPhone = session.user?.phoneNumber || "";
+    $("#cPhone").value = verifiedPhone || p.phone || "";
+    $("#cPhone").readOnly = !!verifiedPhone;
     $("#cPlace").value = p.place || "";
     $("#cAddress").value = p.address || "";
     $("#cNote").value = "";
@@ -766,9 +768,9 @@ function renderAccount() {
   const btn = $("#acctBtn");
   const menu = $("#acctMenu");
   if (session.user) {
-    const name = session.profile?.name || session.user.displayName || "Account";
-    btn.textContent = "Hi, " + name.split(" ")[0];
-    menu.innerHTML = `<b>${esc(name)}</b><small>${esc(session.user.email)}</small><button data-act="logout">Sign out</button>`;
+    const name = session.profile?.name || "";
+    btn.textContent = name ? "Hi, " + name.split(" ")[0] : "Account";
+    menu.innerHTML = `<b>${esc(name || "Your account")}</b><small>${esc(session.user.phoneNumber || "")}</small><button data-act="logout">Sign out</button>`;
   } else if (session.guest) {
     btn.textContent = "Guest";
     menu.innerHTML = `<b>Browsing as guest</b><small>Sign in to save your details</small><button data-act="signin">Sign in / Sign up</button>`;

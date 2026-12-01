@@ -1,7 +1,6 @@
 import { auth, db } from "./firebase.js";
 import {
-  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification,
-  sendPasswordResetEmail, signOut, onAuthStateChanged, updateProfile
+  RecaptchaVerifier, signInWithPhoneNumber, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 
@@ -16,40 +15,62 @@ export const ready = new Promise(r => (readyDone = r));
 
 const $ = s => document.querySelector(s);
 const el = {
-  overlay: $("#authOverlay"), form: $("#authForm"), title: $("#authTitle"), sub: $("#authSub"),
-  name: $("#aName"), email: $("#aEmail"), pass: $("#aPass"), msg: $("#authMsg"),
-  submit: $("#authSubmit"), forgot: $("#authForgot"), tabs: document.querySelectorAll("[data-tab]")
+  overlay: $("#authOverlay"), form: $("#authForm"), sub: $("#authSub"),
+  phone: $("#aPhone"), otp: $("#aOtp"), msg: $("#authMsg"),
+  submit: $("#authSubmit"), resend: $("#authResend"), change: $("#authChange"),
+  phoneStep: $("#authPhoneStep"), otpStep: $("#authOtpStep")
 };
 
 const ERRORS = {
-  "auth/invalid-credential": "Wrong email or password",
-  "auth/user-not-found": "No account with this email",
-  "auth/wrong-password": "Wrong email or password",
-  "auth/email-already-in-use": "This email is already registered",
-  "auth/weak-password": "Password must be at least 6 characters",
-  "auth/invalid-email": "Enter a valid email address",
+  "auth/invalid-phone-number": "Enter a valid mobile number",
+  "auth/missing-phone-number": "Enter your mobile number",
+  "auth/invalid-verification-code": "Wrong OTP. Check the code and try again",
+  "auth/missing-verification-code": "Enter the 6-digit OTP",
+  "auth/code-expired": "OTP expired. Please request a new one",
+  "auth/session-expired": "OTP expired. Please request a new one",
   "auth/too-many-requests": "Too many attempts. Try again later",
+  "auth/quota-exceeded": "OTP service is busy right now. Try again later",
+  "auth/captcha-check-failed": "Verification failed. Refresh the page and try again",
   "auth/network-request-failed": "Network error. Check your connection",
+  "auth/operation-not-allowed": "Phone login is not enabled yet",
   "auth/api-key-not-valid.-please-pass-a-valid-api-key.": "Firebase is not configured yet"
 };
 
-let mode = "login";
+const RESEND_SECONDS = 120;
+const MAX_OTP_PER_DAY = 5;
+let step = "phone";
+let confirmation = null;
+let verifier = null;
+let tick = 0;
 let resolver = null;
 
-async function sync(u) {
+const inflight = new Map();
+function sync(u) {
+  if (!inflight.has(u.uid)) {
+    inflight.set(u.uid, doSync(u).finally(() => setTimeout(() => inflight.delete(u.uid), 0)));
+  }
+  return inflight.get(u.uid);
+}
+
+async function doSync(u) {
   session.user = u;
   session.guest = false;
   sessionStorage.removeItem("gozzo_guest");
   const ref = doc(db, "users", u.uid);
   try {
     const snap = await getDoc(ref);
-    if (snap.exists()) session.profile = snap.data();
-    else {
-      session.profile = { name: u.displayName || "", email: u.email, role: "user" };
+    if (snap.exists()) {
+      session.profile = snap.data();
+      if (!session.profile.phone && u.phoneNumber) {
+        session.profile.phone = u.phoneNumber;
+        await setDoc(ref, { phone: u.phoneNumber }, { merge: true }).catch(() => {});
+      }
+    } else {
+      session.profile = { name: "", phone: u.phoneNumber || "", role: "user" };
       await setDoc(ref, { ...session.profile, createdAt: serverTimestamp() });
     }
   } catch {
-    session.profile = session.profile || { name: u.displayName || "" };
+    session.profile = session.profile || { name: "" };
   }
 
   if (session.profile?.blocked === true) {
@@ -71,24 +92,16 @@ async function sync(u) {
 }
 
 onAuthStateChanged(auth, async u => {
-  if (u && u.emailVerified) await sync(u);
-  else { session.user = null; session.profile = null; }
+  if (u && u.phoneNumber) await sync(u);
+  else {
+    // old v1 email/password sessions are signed out; users log in with OTP now
+    if (u) await signOut(auth).catch(() => {});
+    session.user = null;
+    session.profile = null;
+  }
   emit();
   readyDone();
 });
-
-function setMode(m) {
-  mode = m;
-  const signup = m === "signup";
-  el.tabs.forEach(t => t.classList.toggle("on", t.dataset.tab === m));
-  $("#aNameField").hidden = !signup;
-  $("#authTerms").hidden = !signup;
-  el.name.required = signup;
-  el.submit.textContent = signup ? "Create account" : "Log in";
-  el.forgot.hidden = signup;
-  el.pass.autocomplete = signup ? "new-password" : "current-password";
-  note("");
-}
 
 function note(text, type = "err") {
   el.msg.textContent = text;
@@ -100,8 +113,75 @@ function busy(on) {
   el.submit.classList.toggle("loading", on);
 }
 
+const phone10 = v => {
+  let d = String(v || "").replace(/\D/g, "");
+  if (d.length > 10) d = d.slice(-10);
+  return /^[6-9]\d{9}$/.test(d) ? d : null;
+};
+
+const fmt = n => Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+
+function startResend() {
+  clearInterval(tick);
+  let left = RESEND_SECONDS;
+  el.resend.disabled = true;
+  el.resend.textContent = `Resend OTP in ${fmt(left)}`;
+  tick = setInterval(() => {
+    left--;
+    if (left <= 0) {
+      clearInterval(tick);
+      el.resend.disabled = false;
+      el.resend.textContent = "Resend OTP";
+    } else {
+      el.resend.textContent = `Resend OTP in ${fmt(left)}`;
+    }
+  }, 1000);
+}
+
+function setStep(s) {
+  step = s;
+  const otp = s === "otp";
+  el.phoneStep.hidden = otp;
+  el.otpStep.hidden = !otp;
+  el.resend.hidden = !otp;
+  el.change.hidden = !otp;
+  el.submit.textContent = otp ? "Verify & continue" : "Send OTP";
+  el.sub.textContent = otp
+    ? `Enter the 6-digit code sent to +91 ${phone10(el.phone.value) || ""}`
+    : "Enter your mobile number to log in or sign up.";
+  note("");
+  if (otp) { el.otp.value = ""; el.otp.focus(); startResend(); }
+  else { clearInterval(tick); confirmation = null; }
+}
+
+function resetVerifier() {
+  try { verifier?.clear(); } catch {}
+  verifier = null;
+}
+
+const otpKey = () => "gozzo_otp_" + new Date().toLocaleDateString("en-CA");
+const otpSent = () => { try { return +localStorage.getItem(otpKey()) || 0; } catch { return 0; } };
+const otpCount = () => { try { localStorage.setItem(otpKey(), otpSent() + 1); } catch {} };
+
+async function sendCode() {
+  const p = phone10(el.phone.value);
+  if (!p) { note("Enter a valid 10-digit mobile number"); return false; }
+  if (otpSent() >= MAX_OTP_PER_DAY) { note("Daily OTP limit reached. Try again tomorrow, or continue as guest."); return false; }
+  resetVerifier();
+  verifier = new RecaptchaVerifier(auth, "recaptcha-container", { size: "invisible" });
+  try {
+    confirmation = await signInWithPhoneNumber(auth, "+91" + p, verifier);
+    otpCount();
+  } catch (err) {
+    resetVerifier();
+    throw err;
+  }
+  setStep("otp");
+  return true;
+}
+
 export function openAuth() {
-  setMode("login");
+  setStep("phone");
   el.overlay.classList.add("open");
   return new Promise(r => (resolver = r));
 }
@@ -109,12 +189,14 @@ export function openAuth() {
 function closeAuth(ok) {
   el.overlay.classList.remove("open");
   el.form.reset();
-  note("");
+  clearInterval(tick);
+  resetVerifier();
+  confirmation = null;
+  setStep("phone");
   if (resolver) resolver(ok);
   resolver = null;
 }
 
-el.tabs.forEach(t => t.addEventListener("click", () => setMode(t.dataset.tab)));
 $("#authClose").addEventListener("click", () => closeAuth(false));
 el.overlay.addEventListener("click", e => { if (e.target === el.overlay) closeAuth(false); });
 
@@ -125,42 +207,35 @@ $("#authGuest").addEventListener("click", () => {
   closeAuth(true);
 });
 
-el.forgot.addEventListener("click", async () => {
-  const email = el.email.value.trim();
-  if (!email) return note("Enter your email first");
-  try {
-    await sendPasswordResetEmail(auth, email);
-    note("Password reset link sent to your email", "ok");
-  } catch (e) { note(ERRORS[e.code] || "Could not send reset link"); }
+el.change.addEventListener("click", () => { resetVerifier(); setStep("phone"); el.phone.focus(); });
+
+el.resend.addEventListener("click", async () => {
+  if (el.resend.disabled) return;
+  busy(true);
+  try { if (await sendCode()) note("A new OTP has been sent", "ok"); }
+  catch (err) { note(ERRORS[err.code] || "Could not send OTP. Try again"); }
+  busy(false);
 });
 
 el.form.addEventListener("submit", async e => {
   e.preventDefault();
-  const email = el.email.value.trim();
-  const pass = el.pass.value;
   busy(true);
   note("");
   try {
-    if (mode === "signup") {
-      const name = el.name.value.trim();
-      const c = await createUserWithEmailAndPassword(auth, email, pass);
-      await updateProfile(c.user, { displayName: name });
-      await setDoc(doc(db, "users", c.user.uid), { name, email, role: "user", createdAt: serverTimestamp() });
-      await sendEmailVerification(c.user);
-      await signOut(auth);
-      setMode("login");
-      el.email.value = email;
-      note("Verification link sent to " + email + ". Verify your email, then log in.", "ok");
+    if (step === "phone") {
+      await sendCode();
     } else {
-      const c = await signInWithEmailAndPassword(auth, email, pass);
-      if (!c.user.emailVerified) {
-        await sendEmailVerification(c.user).catch(() => {});
-        await signOut(auth);
-        note("Email not verified. We sent a fresh link, check your inbox.");
+      const code = el.otp.value.trim();
+      if (!/^\d{6}$/.test(code)) {
+        note("Enter the 6-digit OTP");
+      } else if (!confirmation) {
+        note("OTP expired. Please request a new one");
+        setStep("phone");
       } else {
-                const res = await sync(c.user);
-        if (res === "blocked") note("This account has been blocked.");
-        else if (res === "role") note("This is not a customer account. Please use the partner, rider or admin portal.");
+        const c = await confirmation.confirm(code);
+        const res = await sync(c.user);
+        if (res === "blocked") { note("This account has been blocked."); setStep("phone"); }
+        else if (res === "role") { note("This number belongs to a partner, rider or admin account. Use the matching portal."); setStep("phone"); }
         else {
           emit();
           closeAuth(true);

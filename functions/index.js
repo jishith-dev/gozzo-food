@@ -139,6 +139,23 @@ exports.sheetChargeUpdate = onDocumentUpdated(
 
 const {onCall, HttpsError} = require("firebase-functions/v2/https");
 
+const {createHash} = require("crypto");
+
+async function hit(key, max, windowMs) {
+  const ref = db.doc(`rl/${key}`);
+  await db.runTransaction(async (t) => {
+    const s = await t.get(ref);
+    const now = Date.now();
+    const x = s.exists ? s.data() : null;
+    if (!x || now - x.start >= windowMs) {
+      t.set(ref, {start: now, n: 1});
+      return;
+    }
+    if (x.n >= max) throw new HttpsError("resource-exhausted", "Too many orders. Try again in a while");
+    t.update(ref, {n: x.n + 1});
+  });
+}
+
 exports.guestTopic = onCall({region: "asia-south1"}, async (request) => {
   const token = String(request.data?.token || "");
   if (token.length < 100 || token.length > 400) {
@@ -153,7 +170,7 @@ exports.guestTopic = onCall({region: "asia-south1"}, async (request) => {
   return {ok: true};
 });
 
-exports.placeOrder = onCall({region: "asia-south1"}, async (request) => {
+exports.placeOrder = onCall({region: "asia-south1", enforceAppCheck: true}, async (request) => {
   const MAX_ITEMS = 10;
   const d = request.data || {};
   const bad = (m) => { throw new HttpsError("invalid-argument", m); };
@@ -165,22 +182,29 @@ exports.placeOrder = onCall({region: "asia-south1"}, async (request) => {
   const num = (v) => (Number.isFinite(v) ? v : null);
 
   const name = str(d.name, 1, 100, "Enter your name");
-  const phone = str(d.phone, 10, 20, "Enter a valid phone number");
+    const typed = str(d.phone, 10, 20, "Enter a valid phone number").replace(/[\s-]/g, "");
+  const pm = /^(?:\+?91)?([6-9]\d{9})$/.exec(typed);
+  if (!pm) bad("Enter a valid phone number");
+  let phone = `+91${pm[1]}`;
   const place = str(d.place, 0, 100, "Place is too long");
   const address = str(d.address, 1, 500, "Address is too long (max 500 characters)");
   const note = str(d.note, 0, 300, "Note is too long (max 300 characters)");
 
-  let userId = null; let email = null; let userType = "guest";
+    let userId = null; let userType = "guest";
   if (request.auth) {
-    if (request.auth.token.email_verified !== true) {
-      throw new HttpsError("permission-denied", "Verify your email first");
+    const t = request.auth.token;
+    if (t.firebase?.sign_in_provider !== "phone" || !/^\+91[6-9]\d{9}$/.test(t.phone_number || "")) {
+      throw new HttpsError("permission-denied", "Sign in with your phone number");
     }
     const u = (await db.doc(`users/${request.auth.uid}`).get()).data();
-    if (u?.blocked || u?.deleted) throw new HttpsError("permission-denied", "This account is blocked");
+    if (!u || u.role !== "user") throw new HttpsError("permission-denied", "Account not ready, sign in again");
+    if (u.blocked || u.deleted) throw new HttpsError("permission-denied", "This account is blocked");
     userId = request.auth.uid;
-    email = request.auth.token.email || null;
+    phone = t.phone_number;
     userType = "user";
   }
+  const bl = await db.collection("users").where("phone", "==", phone).where("blocked", "==", true).limit(1).get();
+  if (!bl.empty) throw new HttpsError("permission-denied", "This account is blocked");
 
   const hotelId = String(d.hotelId || "");
   if (!hotelId) bad("Hotel not found");
@@ -239,9 +263,17 @@ exports.placeOrder = onCall({region: "asia-south1"}, async (request) => {
     distanceKm: num(loc.distanceKm), lat: num(loc.lat), lng: num(loc.lng), confirmed: loc.confirmed === true,
   };
 
+  const ipKey = createHash("sha256").update(request.rawRequest?.ip || "x").digest("hex").slice(0, 32);
+  if (userId) {
+    await hit(`o_u_${userId}`, 4, 3600000);
+  } else {
+    await hit(`o_g_${ipKey}`, 3, 3600000);
+    await hit(`o_gp_${phone}`, 3, 3600000);
+  }
+  
   const ref = await db.collection("orders").add({
     name, phone, place, address, note, payment: "COD",
-    userId, email, userType,
+    userId, userType, phoneVerified: userId !== null,
     hotelId, hotelName: h.name,
     items, subtotal, deliveryCharge, tip, deliveryDistanceKm: num(d.deliveryDistanceKm), total,
     status: "placed", location,
