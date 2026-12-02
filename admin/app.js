@@ -443,7 +443,7 @@ function userRow(u) {
   const me = u.id === session.user?.uid;
   return `
 <div class="u">
-  <div class="av">${esc((u.name || u.email || "?")[0].toUpperCase())}</div>
+  <div class="av">${esc((u.name || u.email || u.phone || "?")[0].toUpperCase())}</div>
   <div class="u-info"><b>${esc(u.name || "—")}</b><small>${esc(u.email)}</small><small>${esc(u.phone || "")}</small></div>
   <span class="pill ${esc(u.role)}">${ROLE[u.role] || esc(u.role)}</span>
   ${u.deleted ? '<span class="pill cancelled">Deleted</span>' : u.blocked ? '<span class="pill cancelled">Blocked</span>' : ""}
@@ -1328,13 +1328,14 @@ async function blockUser(id) {
 async function delUser(id) {
   const u = users.get(id);
   if (!u) return;
-  if (!confirm(`Delete ${u.name || u.email}?\n\nThey will be blocked and their profile data removed. You must also delete their login in Firebase Authentication. We'll remind you.`)) return;
+  if (!confirm(`Delete ${u.name || u.email || u.phone}?\n\nThey will be blocked and their profile data removed. You must also delete their login in Firebase Authentication. We'll remind you.`)) return;
   if (!await sensitive("This blocks the account and removes its profile data.")) return;
   try {
     await setDoc(doc(db, "deletedAccounts", id), {
-      email: u.email || "", name: u.name || "", role: u.role || "user",
-      deletedAt: serverTimestamp(), deletedBy: session.user.email || ""
-    });
+  email: u.email || "", phone: u.phone || "", uid: id,
+  name: u.name || "", role: u.role || "user",
+  deletedAt: serverTimestamp(), deletedBy: session.user.email || ""
+});
     await updateDoc(doc(db, "users", id), { blocked: true, deleted: true, phone: "", place: "", address: "" , fcmTokens: []});
     if (u.role === "rider") await deleteDoc(doc(db, "riders", id)).catch(() => {});
     showDeleted(u);
@@ -1344,13 +1345,14 @@ async function delUser(id) {
 }
 
 function showDeleted(u) {
-  $("#delText").innerHTML = `<b>${esc(u.name || u.email)}</b> is now blocked and removed from Gozzo.<br><br>One step left: the login still exists, so <b>${esc(u.email)}</b> can't register again yet. Delete it in Firebase Console → Authentication → Users, then tap <b>Done</b> in the Deleted tab.`;
-  $("#delCopy").dataset.dcopy = u.email || "";
+  const who = u.email || u.phone || u.id;
+  $("#delText").innerHTML = `<b>${esc(u.name || who)}</b> is now blocked and removed from Gozzo.<br><br>One step left: the login still exists, so <b>${esc(who)}</b> can't register again yet. Delete it in Firebase Console → Authentication → Users (search by phone or UID), then tap <b>Done</b> in the Deleted tab.`;
+  $("#delCopy").dataset.dcopy = who;
   $("#delModal").classList.add("open");
 }
 
-async function copyEmail(email) {
-  try { await navigator.clipboard.writeText(email); toast("Email copied"); }
+async function copyEmail(text) {
+  try { await navigator.clipboard.writeText(text); toast("Copied"); }
   catch { toast("Could not copy"); }
 }
 
@@ -1370,10 +1372,10 @@ async function loadDeleted() {
       .sort((a, b) => (b.deletedAt?.seconds || 9e9) - (a.deletedAt?.seconds || 9e9));
     $("#deletedList").innerHTML = list.length ? list.map(d => `
 <div class="u">
-  <div class="av">${esc((d.name || d.email || "?")[0].toUpperCase())}</div>
-  <div class="u-info"><b>${esc(d.name || "—")}</b><small>${esc(d.email)}</small><small>${esc(ROLE[d.role] || d.role)} · deleted ${esc(fmt(d.deletedAt) || "just now")} by ${esc(d.deletedBy || "admin")}</small></div>
+  <div class="av">${esc((d.name || d.email || d.phone || "?")[0].toUpperCase())}</div>
+  <div class="u-info"><b>${esc(d.name || "—")}</b><small>${esc(d.email || d.phone || d.uid || d.id)}</small><small>${esc(ROLE[d.role] || d.role)} · deleted ${esc(fmt(d.deletedAt) || "just now")} by ${esc(d.deletedBy || "admin")}</small></div>
   <span class="pill warn">Login still exists</span>
-  <div class="acts"><button class="mini" data-dcopy="${esc(d.email)}">Copy email</button><button class="mini ok" data-ddone="${esc(d.id)}">Done</button></div>
+  <div class="acts"><button class="mini" data-dcopy="${esc(d.email || d.phone || d.uid || d.id)}">Copy</button><button class="mini ok" data-ddone="${esc(d.id)}">Done</button></div>
 </div>`).join("") : '<div class="empty">Nothing waiting. All deleted accounts are fully removed.</div>';
   } catch (e) { console.error(e); toast("Could not load deleted accounts"); }
 }
@@ -1395,7 +1397,7 @@ function renderModalOrders() {
 
 async function showUserOrders(id) {
   const u = users.get(id);
-  $("#omTitle").textContent = `Orders · ${u?.name || u?.email || ""}`;
+  $("#omTitle").textContent = `Orders · ${u?.name || u?.email || u?.phone || ""}`;
   $("#omBody").innerHTML = '<div class="empty">Loading…</div>';
   $("#ordersModal").classList.add("open");
   try {

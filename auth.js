@@ -32,7 +32,7 @@ const ERRORS = {
   "auth/quota-exceeded": "OTP service is busy right now. Try again later",
   "auth/captcha-check-failed": "Verification failed. Refresh the page and try again",
   "auth/network-request-failed": "Network error. Check your connection",
-  "auth/operation-not-allowed": "Phone login is not enabled yet",
+  "auth/operation-not-allowed": "OTP is not available for this number right now",
   "auth/api-key-not-valid.-please-pass-a-valid-api-key.": "Firebase is not configured yet"
 };
 
@@ -157,6 +157,8 @@ function setStep(s) {
 function resetVerifier() {
   try { verifier?.clear(); } catch {}
   verifier = null;
+  const box = $("#recaptcha-container");
+  if (box) box.innerHTML = "";
 }
 
 const otpKey = () => "gozzo_otp_" + new Date().toLocaleDateString("en-CA");
@@ -213,7 +215,7 @@ el.resend.addEventListener("click", async () => {
   if (el.resend.disabled) return;
   busy(true);
   try { if (await sendCode()) note("A new OTP has been sent", "ok"); }
-  catch (err) { note(ERRORS[err.code] || "Could not send OTP. Try again"); }
+    catch (err) { console.error(err.code, err.message); note(ERRORS[err.code] || "Could not send OTP. Try again"); }
   busy(false);
 });
 
@@ -243,6 +245,7 @@ el.form.addEventListener("submit", async e => {
       }
     }
   } catch (err) {
+        console.error(err.code, err.message);
     note(ERRORS[err.code] || "Something went wrong. Try again");
   }
   busy(false);
