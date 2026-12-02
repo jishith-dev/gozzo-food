@@ -69,9 +69,11 @@ async function doSync(u) {
       session.profile = { name: "", phone: u.phoneNumber || "", role: "user" };
       await setDoc(ref, { ...session.profile, createdAt: serverTimestamp() });
     }
-  } catch {
-    session.profile = session.profile || { name: "" };
-  }
+  } catch (err) {
+  console.error("profile sync failed", err);
+  session.profile = null;
+  return "error";
+}
 
   if (session.profile?.blocked === true) {
     await signOut(auth);
@@ -235,13 +237,15 @@ el.form.addEventListener("submit", async e => {
         setStep("phone");
       } else {
         const c = await confirmation.confirm(code);
-        const res = await sync(c.user);
-        if (res === "blocked") { note("This account has been blocked."); setStep("phone"); }
-        else if (res === "role") { note("This number belongs to a partner, rider or admin account. Use the matching portal."); setStep("phone"); }
-        else {
-          emit();
-          closeAuth(true);
-        }
+        
+const res = await sync(c.user);
+if (res === "blocked") { note("This account has been blocked."); setStep("phone"); }
+else if (res === "role") { note("This number belongs to a partner, rider or admin account. Use the matching portal."); setStep("phone"); }
+else if (res === "error") { note("Could not load your account. Check your connection and try again."); setStep("phone"); }
+else {
+  emit();
+  closeAuth(true);
+}
       }
     }
   } catch (err) {

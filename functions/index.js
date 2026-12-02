@@ -95,6 +95,8 @@ async function sheetPost(payload) {
   }
 }
 
+const safe = (v) => { const s = String(v ?? ""); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
+
 exports.sheetNewOrder = onDocumentCreated(
   {document: "orders/{id}", secrets: [SHEET_URL, SHEET_TOKEN]},
   async (event) => {
@@ -103,13 +105,13 @@ exports.sheetNewOrder = onDocumentCreated(
     const km = loc.distanceKm;
     await sheetPost({
       orderId: event.params.id,
-      name: o.name,
-      phone: o.phone,
-      address: `${o.address}, ${o.place}`,
-      place: o.place,
-      note: o.note || "",
+      name: safe(o.name),
+      phone: safe(o.phone),
+      address: safe(`${o.address}, ${o.place}`),
+      place: note(o.place),
+      note: note(o.note || ""),
       payment: "COD",
-      hotel: o.hotelName,
+      hotel: safe(o.hotelName),
       userType: o.userType,
       items: (o.items || []).map((i) => `${i.name} × ${i.qty} (${inr(i.price * i.qty)})`).join(" | "),
       subtotal: inr(o.subtotal ?? o.total),
@@ -156,7 +158,7 @@ async function hit(key, max, windowMs) {
   });
 }
 
-exports.guestTopic = onCall({region: "asia-south1"}, async (request) => {
+exports.guestTopic = onCall({region: "asia-south1", enforceAppCheck: true}, async (request) => {
   const token = String(request.data?.token || "");
   if (token.length < 100 || token.length > 400) {
     throw new HttpsError("invalid-argument", "Bad token");

@@ -50,7 +50,7 @@ const HOTEL_PAGE = 6;
 const FOOD_PAGE = 12;
 const CATS = [["All", "all.svg"], ["Biryani", "biryani.svg"], ["Meals", "meals.svg"], ["North Indian", "northindian.svg"], ["South Indian", "dosa.svg"], ["Chinese", "chinese_food.svg"], ["Pizza", "pizza.svg"], ["Burger", "burger.svg"], ["Sandwich", "sandwich.svg"], ["Rolls & Wraps", "roll.svg"], ["Chicken", "chicken.svg"], ["Seafood", "seafood.svg"], ["Snacks", "snack.svg"], ["Bakery", "bakery.svg"], ["Desserts", "dessert.svg"], ["Ice Cream", "icecream.svg"], ["Juices", "juice.svg"], ["Drinks", "drinks.svg"]];
 
-const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo">${o.emoji || '<img class="ico-thumbnail" src="/assets/icons/dining.svg" alt="food image">'}</span>`;
+const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo">${o.emoji ? esc(o.emoji) : '<img class="ico-thumbnail" ...>'}</span>`;
 
 function toast(msg) {
   const t = $("#toast");
