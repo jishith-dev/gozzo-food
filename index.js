@@ -1031,3 +1031,16 @@ function remindPush() {
     }, { once: true });
   }
 }
+
+(() => {
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-family:Poppins,sans-serif";
+  box.innerHTML = `<div style="background:#fff;color:#1a140d;border-radius:22px;width:min(400px,100%);padding:28px;text-align:center;box-shadow:0 22px 60px rgba(0,0,0,.14);display:flex;flex-direction:column;gap:12px"><h3 style="margin:0">We'll be back soon</h3><p data-m style="margin:0;color:#555;line-height:1.5"></p></div>`;
+  document.body.appendChild(box);
+  onSnapshot(doc(db, "config", "maintenance"), s => {
+    const d = s.exists() ? s.data() : {};
+    box.querySelector("[data-m]").textContent = d.message || "Gozzo is under maintenance. Please check back shortly.";
+    box.style.display = d.on === true ? "flex" : "none";
+    document.body.style.overflow = d.on === true ? "hidden" : "";
+  }, () => {});
+})();

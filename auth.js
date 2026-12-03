@@ -233,15 +233,15 @@ el.form.addEventListener("submit", async e => {
       if (!/^\d{6}$/.test(code)) {
         note("Enter the 6-digit OTP");
       } else if (!confirmation) {
-        note("OTP expired. Please request a new one");
         setStep("phone");
+note("OTP expired. Please request a new one");
       } else {
         const c = await confirmation.confirm(code);
         
 const res = await sync(c.user);
-if (res === "blocked") { note("This account has been blocked."); setStep("phone"); }
-else if (res === "role") { note("This number belongs to a partner, rider or admin account. Use the matching portal."); setStep("phone"); }
-else if (res === "error") { note("Could not load your account. Check your connection and try again."); setStep("phone"); }
+if (res === "blocked") { setStep("phone"); note("This account has been blocked."); }
+else if (res === "role") { setStep("phone"); note("This number belongs to a partner, rider or admin account. Use the matching portal."); }
+else if (res === "error") { setStep("phone"); note("Could not load your account. Check your connection and try again."); }
 else {
   emit();
   closeAuth(true);

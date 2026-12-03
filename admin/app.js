@@ -97,7 +97,7 @@ const STATUSES = ["placed", "accepted", "preparing", "ready", "out_for_delivery"
 const LABEL = { placed: "New", accepted: "Accepted", preparing: "Preparing", ready: "Ready", out_for_delivery: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
 const ACTIVE = STATUSES.slice(0, 5);
 const ROLE = { user: "Customer", hotel: "Hotel", rider: "Rider", admin: "Admin" };
-const TITLES = { dashboard: "Dashboard", orders: "Orders", riders: "Riders", hotels: "Hotels", foods: "Foods", users: "Users", deleted: "Deleted accounts", timeouts: "Timeouts", broadcast: "Broadcast", sections: "Sections" };
+const TITLES = { dashboard: "Dashboard", orders: "Orders", riders: "Riders", hotels: "Hotels", foods: "Foods", users: "Users", deleted: "Deleted accounts", timeouts: "Timeouts", broadcast: "Broadcast", sections: "Sections", maintenance: "Maintenance"  };
 const hotels = new Map();
 const users = new Map();
 const riders = new Map();
@@ -903,6 +903,25 @@ document.addEventListener("change", async e => {
   } catch (err) { console.error(err); t.checked = !t.checked; toast("Could not update"); }
 });
 
+async function loadMaintenance() {
+  try {
+    const s = await getDoc(doc(db, "config", "maintenance"));
+    const d = s.exists() ? s.data() : {};
+    $("#mOn").checked = d.on === true;
+    $("#mMsg").value = d.message || "";
+  } catch (err) { console.error(err); toast("Could not load"); }
+}
+
+$("#mSave").addEventListener("click", async () => {
+  const btn = $("#mSave");
+  btn.disabled = true;
+  try {
+    await setDoc(doc(db, "config", "maintenance"), { on: $("#mOn").checked, message: $("#mMsg").value.trim(), updatedAt: serverTimestamp() });
+    toast($("#mOn").checked ? "Maintenance mode is ON" : "Maintenance mode is OFF");
+  } catch (err) { console.error(err); toast("Could not save"); }
+  btn.disabled = false;
+});
+
 const loaders = {
   dashboard: loadDash,
   orders: async () => { await loadRiders(); return lists.orders.reset(filters.orders()); },
@@ -913,6 +932,7 @@ const loaders = {
   deleted: loadDeleted,
   timeouts: async () => renderTimeouts(),
   broadcast: async () => {},
+  maintenance: loadMaintenance,
   sections: loadSections,
 };
 

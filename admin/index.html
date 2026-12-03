@@ -48,6 +48,7 @@
       
       <button data-view="timeouts"><span><img class="ico" src="/assets/icons/time.svg" alt="Timeouts" /></span><b>Timeouts</b><i class="badge" id="toBadge" hidden>0</i></button>
       <button data-view="broadcast"><span><img class="ico" src="/assets/icons/bell.svg" alt="Broadcast" /></span><b>Broadcast</b></button>
+       <button data-view="maintenance"><span><img class="ico" src="/assets/icons/gear.svg" alt="Maintenance" /></span><b>Maintenance</b></button>
 
       <button data-view="riders"><span><img class="ico" src="/assets/icons/scooter.svg" alt="scooter" /></span><b>Riders</b></button>
       <button data-view="hotels"><span><img class="ico" src="/assets/icons/building.svg" alt="Building" /></span><b>Hotels</b><i class="badge" id="pendBadge" hidden>0</i></button>
@@ -128,6 +129,14 @@
         <div class="field"><label for="bTitle">Title</label><input id="bTitle" type="text" maxlength="65"></div>
         <div class="field"><label for="bBody">Message</label><textarea id="bBody" maxlength="240"></textarea></div>
         <button class="btn btn-green block" id="bSend">Send notification</button>
+      </div>
+    </section>
+    
+     <section id="vMaintenance" hidden>
+      <div class="panel" style="max-width:520px">
+        <label class="open-sw in"><span>Maintenance mode</span><span class="sw"><input type="checkbox" id="mOn"><i></i></span></label>
+        <div class="field"><label for="mMsg">Message shown to customers</label><textarea id="mMsg" maxlength="240"></textarea></div>
+        <button class="btn btn-green block" id="mSave">Save</button>
       </div>
     </section>
 
