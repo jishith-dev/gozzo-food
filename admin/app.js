@@ -5,7 +5,7 @@ import { reauthenticateWithCredential, EmailAuthProvider } from "https://www.gst
 import { enablePush, disablePush } from "./push.js";
 import {
   collection, doc, setDoc, addDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit,
-  startAfter, writeBatch, serverTimestamp, Timestamp, onSnapshot
+  startAfter, writeBatch, serverTimestamp, Timestamp, onSnapshot, getDoc
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, logout, note } from "./auth.js";
 

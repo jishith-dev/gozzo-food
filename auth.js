@@ -160,7 +160,7 @@ function resetVerifier() {
   try { verifier?.clear(); } catch {}
   verifier = null;
   const box = $("#recaptcha-container");
-  if (box) box.innerHTML = "";
+  if (box) box.replaceWith(box.cloneNode(false));
 }
 
 const otpKey = () => "gozzo_otp_" + new Date().toLocaleDateString("en-CA");
