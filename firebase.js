@@ -14,10 +14,6 @@ const firebaseConfig = {
 
 export const app = initializeApp(firebaseConfig, "user");
 
-if (location.hostname === "localhost") {
-  self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
-}
-
 initializeAppCheck(app, {
   provider: new ReCaptchaEnterpriseProvider("6Ldp9jsuAAAAAG4CYcjNrYjW9jopawN92LpEMyZr"),
   isTokenAutoRefreshEnabled: true
