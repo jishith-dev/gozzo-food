@@ -9,22 +9,22 @@ import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/
 const placeOrderFn = httpsCallable(getFunctions(app, "asia-south1"), "placeOrder");
 
 (() => {
-  const BOTTOM = 12; 
+  const BOTTOM = 12;
   const HIDE_DAYS = 3;
   if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) return;
-  try { if (Date.now() - (+localStorage.getItem("gozzo_install_at") || 0) < HIDE_DAYS * 864e5) return; } catch {}
+  try { if (Date.now() - (+localStorage.getItem("gozzo_install_at") || 0) < HIDE_DAYS * 864e5) return; } catch { }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   let deferred = null;
   const bar = document.createElement("div");
-    bar.style.cssText = "position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-family:Poppins,sans-serif";
+  bar.style.cssText = "position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-family:Poppins,sans-serif";
   const b = "border:0;border-radius:10px;padding:9px 14px;font:600 13px Poppins,sans-serif;";
-    const card = "background:#fff;color:#1a140d;border-radius:22px;width:min(400px,100%);padding:28px;text-align:center;box-shadow:0 22px 60px rgba(0,0,0,.14);display:flex;flex-direction:column;gap:18px";
+  const card = "background:#fff;color:#1a140d;border-radius:22px;width:min(400px,100%);padding:28px;text-align:center;box-shadow:0 22px 60px rgba(0,0,0,.14);display:flex;flex-direction:column;gap:18px";
   bar.innerHTML = ios
     ? `<div style="${card}"><span>Install Gozzo: tap <b>Share</b>, then <b>Add to Home Screen</b></span><button data-x style="${b}background:#1d8c52;color:#fff">Got it</button></div>`
     : `<div style="${card}"><span>Install the app for faster access and alerts</span><div style="display:flex;gap:10px;justify-content:center"><button data-x style="${b}background:#f0e9db;color:#5a4a38">Not now</button><button data-i style="${b}background:#1d8c52;color:#fff">Install</button></div></div>`;
   document.body.appendChild(bar);
-    const hide = () => (bar.style.display = "none");
-  const snooze = () => { try { localStorage.setItem("gozzo_install_at", Date.now()); } catch {} };
+  const hide = () => (bar.style.display = "none");
+  const snooze = () => { try { localStorage.setItem("gozzo_install_at", Date.now()); } catch { } };
 
   bar.querySelector("[data-x]").onclick = () => { snooze(); hide(); };
   bar.addEventListener("click", e => { if (e.target === bar) bar.querySelector("[data-x]").click(); });
@@ -109,8 +109,8 @@ function makeList({ col, size, grid, pagerEl, anchor, render, emptyText }) {
 
 const foods = new Map();
 let cart = { hotelId: null, hotelName: "", items: {} };
-try { cart = JSON.parse(localStorage.getItem("gozzo_cart")) || cart; } catch {}
-const persist = () => { try { localStorage.setItem("gozzo_cart", JSON.stringify(cart)); } catch {} };
+try { cart = JSON.parse(localStorage.getItem("gozzo_cart")) || cart; } catch { }
+const persist = () => { try { localStorage.setItem("gozzo_cart", JSON.stringify(cart)); } catch { } };
 
 const hotelCard = h => `
 <article class="hcard ${h.isOpen === false ? "closed" : ""}" data-hotel="${esc(h.id)}" data-name="${esc(h.name)}">
@@ -159,7 +159,7 @@ const filt = { hotel: null, hotelName: "", cat: "All", veg: false };
 let closedIds = new Set();
 const loadClosed = () => getDocs(query(collection(db, "hotels"), where("approved", "==", true), where("isOpen", "==", false)))
   .then(s => { closedIds = new Set(s.docs.map(d => d.id)); })
-  .catch(() => {});
+  .catch(() => { });
 
 onSnapshot(query(collection(db, "hotels"), where("approved", "==", true), where("isOpen", "==", false)), s => {
   closedIds = new Set(s.docs.map(d => d.id));
@@ -447,12 +447,12 @@ function renderSummary() {
       `<div><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></div>`
     ).join("")
     + `<div><span>Item subtotal</span><span>${inr(subtotal)}</span></div>`
-    + `<div><span>Delivery charge</span><span>${q.charge === 0 ? "FREE" : inr(q.charge)}</span></div>`
+    + `<div><span>Delivery charge</span><span>${q.firstFree ? "FREE (first order)" : q.charge === 0 ? "FREE" : inr(q.charge)}</span></div>`
     + (tip ? `<div><span>Tip</span><span>${inr(tip)}</span></div>` : "")
     + `<div class="t"><span>Total · ${esc(cart.hotelName)}</span><strong>${inr(subtotal + q.charge + tip)}</strong></div>`;
-    if (q.charge >= OVER_RANGE_CHARGE) {
-  $("#coSummary").insertAdjacentHTML("beforeend", `<p class="far-note">~${q.distanceKm?.toFixed(1) ?? "?"} km away (approx). Delivery not guaranteed. We'll call you to confirm, and the delivery charge may be adjusted.</p>`);
-    }
+  if (q.charge >= OVER_RANGE_CHARGE) {
+    $("#coSummary").insertAdjacentHTML("beforeend", `<p class="far-note">~${q.distanceKm?.toFixed(1) ?? "?"} km away (approx). Delivery not guaranteed. We'll call you to confirm, and the delivery charge may be adjusted.</p>`);
+  }
 }
 
 const tipChips = $("#tipChips");
@@ -497,9 +497,21 @@ tipCustom.addEventListener("input", () => {
   renderSummary();
 });
 
+let noFree = false;
+async function isFirstOrder() {
+  if (!session.user || noFree) return false;
+  try {
+    const s = await getDocs(query(collection(db, "orders"), where("userId", "==", session.user.uid), limit(30)));
+    return s.docs.every(d => d.data().status === "cancelled");
+  } catch { return false; }
+}
+
 async function refreshQuote(forceLocate = false) {
   if (forceLocate || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lng)) await locate();
-  deliveryQuote = await calculateDeliveryQuote();
+  const [q, first] = await Promise.all([calculateDeliveryQuote(), isFirstOrder()]);
+  q.firstFree = first && q.charge > 0 && q.charge < OVER_RANGE_CHARGE;
+  if (q.firstFree) q.charge = 0;
+  deliveryQuote = q;
   renderSummary();
   renderCart();
 }
@@ -511,13 +523,17 @@ function renderCart(pop) {
   const c = $("#cartCount");
   c.textContent = n;
   $("#fabCartCount").textContent = n;
+  $("#cartBar").hidden = !n;
+  document.body.classList.toggle("has-cart", n > 0);
+  $("#cbCount").textContent = n + (n === 1 ? " item" : " items");
+  $("#cbTotal").textContent = inr(cartTotal());
   if (pop) { c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); }
   $("#cartHotel").textContent = cart.hotelName;
   $("#drawerFoot").hidden = !list.length;
-const q = deliveryQuote;
-$("#cartDelLabel").textContent = "Delivery charge";
-$("#cartDel").textContent = q.charge === 0 ? "FREE" : inr(q.charge);
-$("#cartTotal").textContent = inr(cartTotal() + q.charge);
+  const q = deliveryQuote;
+  $("#cartDelLabel").textContent = "Delivery charge";
+  $("#cartDel").textContent = q.firstFree ? "FREE (first order)" : q.charge === 0 ? "FREE" : inr(q.charge);
+  $("#cartTotal").textContent = inr(cartTotal() + q.charge);
   $("#drawerBody").innerHTML = list.length ? list.map(i => `
     <div class="ci">
       <div class="th">${media(i)}</div>
@@ -647,31 +663,36 @@ async function placeOrderInner() {
   const km = geo.km == null ? null : +geo.km.toFixed(1);
   try {
     const res = await placeOrderFn({
-  ...d,
-  hotelId: cart.hotelId,
-  items: list.map(i => ({ id: i.foodId || i.id, qty: i.qty, ...(i.variant ? { variant: i.variant } : {}) })),
-  tip,
-  deliveryCharge: deliveryQuote.charge,
-  deliveryDistanceKm: deliveryQuote.distanceKm,
-  location: { status: geo.status, distanceKm: km, lat: geo.lat, lng: geo.lng, confirmed: geo.confirmed }
-});
-const ref = { id: res.data.id };
+      ...d,
+      hotelId: cart.hotelId,
+      items: list.map(i => ({ id: i.foodId || i.id, qty: i.qty, ...(i.variant ? { variant: i.variant } : {}) })),
+      tip,
+      deliveryCharge: deliveryQuote.charge,
+      deliveryDistanceKm: deliveryQuote.distanceKm,
+      location: { status: geo.status, distanceKm: km, lat: geo.lat, lng: geo.lng, confirmed: geo.confirmed }
+    });
+    const ref = { id: res.data.id };
     rememberOrder(ref.id);
-    if (session.user) saveProfile({ name: d.name, phone: d.phone, place: d.place, address: d.address }).catch(() => {});
+    if (session.user) saveProfile({ name: d.name, phone: d.phone, place: d.place, address: d.address }).catch(() => { });
     if (session.user) enablePush(session.user.uid);
     const hotel = cart.hotelName;
     cart = { hotelId: null, hotelName: "", items: {} };
     persist();
+    deliveryQuote = { hotelId: null, charge: DELIVERY_FALLBACK, distanceKm: null };
     foodList.redraw();
     renderCart();
     $("#doneMsg").innerHTML = `Order <b>#${ref.id.slice(0, 6).toUpperCase()}</b> is confirmed with ${esc(hotel)}.<br>Keep cash ready. We'll call you if anything changes.`;
     $("#coForm").hidden = true;
     $("#coDone").hidden = false;
   } catch (e) {
-  console.error(e);
-  const show = ["functions/invalid-argument", "functions/failed-precondition", "functions/permission-denied"];
-  toast(show.includes(e.code) ? e.message : "Could not place order. Please try again");
-}
+    console.error(e);
+    const show = ["functions/invalid-argument", "functions/failed-precondition", "functions/permission-denied"];
+    toast(show.includes(e.code) ? e.message : "Could not place order. Please try again");
+    if (e.code === "functions/failed-precondition") {
+      if (e.details?.offerUsed) noFree = true;
+      refreshQuote();
+    }
+  }
 }
 
 const geo = { status: "idle", km: null, lat: null, lng: null, confirmed: false };
@@ -715,7 +736,7 @@ function locate() {
 const STEPS = [["placed", "Placed"], ["accepted", "Accepted"], ["preparing", "Preparing"], ["ready", "Ready"], ["out_for_delivery", "On the way"], ["delivered", "Delivered"]];
 
 const myOrders = () => { try { return JSON.parse(localStorage.getItem("gozzo_orders")) || []; } catch { return []; } };
-const rememberOrder = id => { try { localStorage.setItem("gozzo_orders", JSON.stringify([id, ...myOrders()].slice(0, 20))); } catch {} };
+const rememberOrder = id => { try { localStorage.setItem("gozzo_orders", JSON.stringify([id, ...myOrders()].slice(0, 20))); } catch { } };
 
 function trackCard(o) {
   const i = STEPS.findIndex(s => s[0] === o.status);
@@ -780,22 +801,24 @@ function renderAccount() {
   }
 }
 
-/* ---------- Home sections (admin-managed banners) ---------- */
 onSnapshot(query(collection(db, "sections"), where("active", "==", true)), snap => {
   const secs = snap.docs
     .map(d => ({ id: d.id, ...d.data() }))
     .map(s => ({ ...s, items: (Array.isArray(s.items) ? s.items : []).filter(i => i && i.imageUrl) }))
     .filter(s => s.items.length)
     .sort((a, b) => (a.order || 0) - (b.order || 0));
-  $("#promoBox").innerHTML = secs.map(s => `
+   $("#promoBox").innerHTML = secs.map(s => {
+    const layout = ["banner", "mosaic"].includes(s.layout) ? s.layout : "row";
+    const items = layout === "mosaic" ? s.items.slice(0, 5) : s.items;
+    return `
 <div class="promo-sec">
   ${s.heading ? `<div class="head"><div><h2>${esc(s.heading)}</h2></div></div>` : ""}
-  <div class="promo-row">${s.items.map(i => `<div class="promo-card"${i.hotelId ? ` data-hotel="${esc(i.hotelId)}"` : ""}><img src="${esc(i.imageUrl)}" alt="${esc(i.title || s.heading)}" loading="lazy">${i.title ? `<span>${esc(i.title)}</span>` : ""}</div>`).join("")}</div>
-</div>`).join("");
+  <div class="promo-${layout}">${items.map(i => `<div class="promo-card"${i.hotelId ? ` data-hotel="${esc(i.hotelId)}"` : ""}><img src="${esc(i.imageUrl)}" alt="${esc(i.title || s.heading)}" loading="lazy">${i.title ? `<span>${esc(i.title)}</span>` : ""}</div>`).join("")}</div>
+</div>`;
+  }).join("");
   $("#promo").hidden = !secs.length;
 }, e => console.error(e));
 
-/* ---------- Food variant picker ---------- */
 let pickId = null;
 
 function renderPicker() {
@@ -924,11 +947,11 @@ document.addEventListener("click", async e => {
   if ((b = t.closest("[data-cat]"))) { filt.cat = b.dataset.cat; return applyFilters(); }
   if ((b = t.closest("[data-act]"))) {
     $("#acctMenu").classList.remove("open");
-  if (b.dataset.act === "logout") { 
-     await disablePush();
-     await logout();
-     toast("Signed out"); 
-  }
+    if (b.dataset.act === "logout") {
+      await disablePush();
+      await logout();
+      toast("Signed out");
+    }
     else openAuth();
     return;
   }
@@ -941,6 +964,7 @@ $("#acctBtn").addEventListener("click", () => {
   if (session.user || session.guest) $("#acctMenu").classList.toggle("open");
   else openAuth();
 });
+$("#cartBar").addEventListener("click", openCart);
 $("#cartBtn").addEventListener("click", openCart);
 $("#fabCart").addEventListener("click", e => {
   e.preventDefault();
@@ -979,6 +1003,8 @@ onSession(() => {
   if ("Notification" in window && Notification.permission === "granted") {
     session.user ? enablePush(session.user.uid) : enableGuestPush();
   }
+  noFree = false;
+  if (cartList().length) refreshQuote();
 });
 renderAccount();
 renderCart();
@@ -1042,5 +1068,5 @@ function remindPush() {
     box.querySelector("[data-m]").textContent = d.message || "Gozzo is under maintenance. Please check back shortly.";
     box.style.display = d.on === true ? "flex" : "none";
     document.body.style.overflow = d.on === true ? "hidden" : "";
-  }, () => {});
+  }, () => { });
 })();
