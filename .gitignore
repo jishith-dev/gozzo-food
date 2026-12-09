@@ -74,3 +74,5 @@ firestore.indexes.json
 storage.rules
 dist/
 user/www_old/
+.idea/
+.idea/
