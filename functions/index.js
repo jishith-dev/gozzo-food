@@ -108,8 +108,8 @@ exports.sheetNewOrder = onDocumentCreated(
       name: safe(o.name),
       phone: safe(o.phone),
       address: safe(`${o.address}, ${o.place}`),
-      place: note(o.place),
-      note: note(o.note || ""),
+      place: safe(o.place),
+      note: safe(o.note || ""),
       payment: "COD",
       hotel: safe(o.hotelName),
       userType: o.userType,
@@ -171,6 +171,21 @@ exports.guestTopic = onCall({region: "asia-south1", enforceAppCheck: true}, asyn
   }
   return {ok: true};
 });
+
+function baseCharge(h, lat, lng) {
+  const p = [h, h.location, h.coordinates, h.geo, h.position]
+    .find((x) => x && (x.lat ?? x.latitude) != null && (x.lng ?? x.lon ?? x.longitude) != null);
+  if (!p || lat == null || lng == null) return {charge: 25, km: null};
+  const a = Number(p.lat ?? p.latitude);
+  const b = Number(p.lng ?? p.lon ?? p.longitude);
+  const rad = (x) => x * Math.PI / 180;
+  const v = Math.sin(rad(lat - a) / 2) ** 2 +
+    Math.cos(rad(a)) * Math.cos(rad(lat)) * Math.sin(rad(lng - b) / 2) ** 2;
+  const km = 12742 * Math.asin(Math.sqrt(v)) * 1.3;
+  if (!Number.isFinite(km)) return {charge: 25, km: null};
+  const tier = [[1, 0], [3, 29], [6, 49], [10, 59]].find(([max]) => km <= max);
+  return {charge: tier ? tier[1] : 60, km: +km.toFixed(2)};
+}
 
 exports.placeOrder = onCall({region: "asia-south1", enforceAppCheck: true}, async (request) => {
   const MAX_ITEMS = 10;
@@ -252,12 +267,8 @@ exports.placeOrder = onCall({region: "asia-south1", enforceAppCheck: true}, asyn
     subtotal += price * l.qty;
   }
 
-  const deliveryCharge = Number(d.deliveryCharge);
-  if (!Number.isFinite(deliveryCharge) || deliveryCharge < 0 || deliveryCharge > 60) bad("Invalid delivery charge");
   const tip = Number(d.tip ?? 0);
   if (!Number.isInteger(tip) || tip < 0 || tip > 500) bad("Invalid tip");
-  const total = subtotal + deliveryCharge + tip;
-  if (total <= 0 || total > 200000) bad("Invalid order total");
 
   const loc = d.location || {};
   const location = {
@@ -273,13 +284,39 @@ exports.placeOrder = onCall({region: "asia-south1", enforceAppCheck: true}, asyn
     await hit(`o_gp_${phone}`, 3, 3600000);
   }
   
-  const ref = await db.collection("orders").add({
-    name, phone, place, address, note, payment: "COD",
-    userId, userType, phoneVerified: userId !== null,
-    hotelId, hotelName: h.name,
-    items, subtotal, deliveryCharge, tip, deliveryDistanceKm: num(d.deliveryDistanceKm), total,
-    status: "placed", location,
-    createdAt: FieldValue.serverTimestamp(),
+    const base = baseCharge(h, location.lat, location.lng);
+  const ref = db.collection("orders").doc();
+  const claim = db.doc(`freeDelivery/${phone}`);
+
+  await db.runTransaction(async (t) => {
+    let used = false;
+    if (userId) {
+      const c = await t.get(claim);
+      const mine = await t.get(db.collection("orders").where("userId", "==", userId));
+      used = mine.docs.some((x) => x.data().status !== "cancelled");
+      if (!used && c.exists) {
+        const o = await t.get(db.doc(`orders/${c.data().orderId}`));
+        used = o.exists && o.data().status !== "cancelled";
+      }
+    }
+    const free = !!userId && !used && base.charge > 0 && base.charge < 60;
+    const deliveryCharge = free ? 0 : base.charge;
+    if (Number(d.deliveryCharge) !== deliveryCharge) {
+      throw new HttpsError("failed-precondition", "Delivery charge changed. Please check and order again", {offerUsed: used});
+    }
+    const total = subtotal + deliveryCharge + tip;
+    if (total <= 0 || total > 200000) bad("Invalid order total");
+
+    t.set(ref, {
+      name, phone, place, address, note, payment: "COD",
+      userId, userType, phoneVerified: userId !== null,
+      hotelId, hotelName: h.name,
+      items, subtotal, deliveryCharge, tip, deliveryDistanceKm: base.km, total,
+      firstFree: free,
+      status: "placed", location,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    if (free) t.set(claim, {orderId: ref.id});
   });
   return {id: ref.id};
 });
