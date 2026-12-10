@@ -22,7 +22,8 @@
   "homepage": "https://github.com/jishith-dev/gozzo-food#readme",
   "dependencies": {
     "@capacitor/android": "^9.1.0",
-    "@capacitor/core": "^9.1.0"
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/push-notifications": "^9.0.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.1.0"
