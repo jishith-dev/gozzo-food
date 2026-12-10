@@ -19,6 +19,7 @@ async function push(uids, title, body) {
     tokens: list.map((x) => x.t),
     data: {title, body},
     webpush: {headers: {Urgency: "high", TTL: "120"}},
+    android: {priority: "high", ttl: 120000, notification: {title, body}},
   });
   const dead = [];
   res.responses.forEach((r, i) => {
@@ -360,6 +361,7 @@ exports.broadcast = onCall({region: "asia-south1"}, async (request) => {
       tokens: chunk,
       data: {title, body},
       webpush: {headers: {Urgency: "high", TTL: "3600"}},
+      android: {priority: "high", ttl: 3600000, notification: {title, body}},
     });
     sent += res.successCount;
     const dead = [];
@@ -378,6 +380,7 @@ exports.broadcast = onCall({region: "asia-south1"}, async (request) => {
         topic: "guests",
         data: {title, body},
         webpush: {headers: {Urgency: "high", TTL: "3600"}},
+        android: {priority: "high", ttl: 3600000, notification: {title, body}},
       });
       guests = true;
     } catch (e) {

@@ -1,20 +1,9 @@
 {
   "hosting": [
-    {
-      "site": "gozzo-food",
-      "public": ".",
-      "ignore": ["firebase.json", ".firebaserc", "**/.*", "**/node_modules/**", "dist/**", "functions/**", "build.sh", "*.rules", "firestore.indexes.json"],
-      "cleanUrls": false,
-      "trailingSlash": true,
-      "rewrites": [
-        { "source": "/partner", "destination": "/partner/index.html" },
-        { "source": "/rider", "destination": "/rider/index.html" },
-        { "source": "/admin", "destination": "/admin/index.html" }
-      ]
-    },
-    { "site": "gozzo-partner", "public": "dist/partner", "ignore": ["firebase.json", "**/.*", "**/node_modules/**"] },
-    { "site": "gozzo-admin", "public": "dist/admin", "ignore": ["firebase.json", "**/.*", "**/node_modules/**"] },
-    { "site": "gozzo-rider", "public": "dist/rider", "ignore": ["firebase.json", "**/.*", "**/node_modules/**"] }
+    { "site": "gozzo-food", "public": "user/www", "ignore": ["**/.*", "**/node_modules/**"], "cleanUrls": false, "trailingSlash": true },
+    { "site": "gozzo-partner", "public": "dist/partner", "ignore": ["**/.*", "**/node_modules/**"] },
+    { "site": "gozzo-admin", "public": "dist/admin", "ignore": ["**/.*", "**/node_modules/**"] },
+    { "site": "gozzo-rider", "public": "dist/rider", "ignore": ["**/.*", "**/node_modules/**"] }
   ],
   "firestore": {
     "database": "(default)",
@@ -27,16 +16,8 @@
       "source": "functions",
       "codebase": "default",
       "disallowLegacyRuntimeConfig": true,
-      "ignore": [
-        "node_modules",
-        ".git",
-        "firebase-debug.log",
-        "firebase-debug.*.log",
-        "*.local"
-      ]
+      "ignore": ["node_modules", ".git", "firebase-debug.log", "firebase-debug.*.log", "*.local"]
     }
   ],
-  "storage": {
-    "rules": "storage.rules"
-  }
+  "storage": { "rules": "storage.rules" }
 }

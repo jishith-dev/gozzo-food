@@ -1000,9 +1000,11 @@ $("#trOverlay").addEventListener("click", e => { if (e.target.id === "trOverlay"
 onSession(() => {
   renderAccount();
   remindPush();
-  if ("Notification" in window && Notification.permission === "granted") {
+  ready.then(() => areaDone).then(() => {
+  if (window.Capacitor?.isNativePlatform?.() || ("Notification" in window && Notification.permission === "granted")) {
     session.user ? enablePush(session.user.uid) : enableGuestPush();
   }
+});
   noFree = false;
   if (cartList().length) refreshQuote();
 });
@@ -1070,3 +1072,16 @@ function remindPush() {
     document.body.style.overflow = d.on === true ? "hidden" : "";
   }, () => { });
 })();
+
+if (window.Capacitor?.isNativePlatform?.()) {
+  window.Capacitor.Plugins.App.addListener("backButton", ({ canGoBack }) => {
+    const layers = [
+      ["#mapOverlay", "#mapClose"], ["#varOverlay", "#varClose"], ["#authOverlay", "#authClose"],
+      ["#coOverlay", "#coClose"], ["#trOverlay", "#trClose"], ["#drawer", "#cartClose"], ["#mob", "#ham"]
+    ];
+    const top = layers.find(([el]) => $(el).classList.contains("open"));
+    if (top) $(top[1]).click();
+    else if (canGoBack) history.back();
+    else window.Capacitor.Plugins.App.exitApp();
+  });
+}

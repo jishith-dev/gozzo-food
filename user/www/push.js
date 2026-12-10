@@ -7,7 +7,24 @@ const VAPID = "BIXoKTHfr4_z-yWApw-vRclk7kEfCWSqZUGz99H_1Y9KCYX-DXfEaRwf6hd5s3Y01
 
 const guestTopic = httpsCallable(getFunctions(app, "asia-south1"), "guestTopic");
 
+const PN = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins.PushNotifications : null;
+let nativeTok = null;
+
+function getNativeTok() {
+  return nativeTok || (nativeTok = (async () => {
+    let p = await PN.checkPermissions();
+    if (p.receive.startsWith("prompt")) p = await PN.requestPermissions();
+    if (p.receive !== "granted") return null;
+    return new Promise((res, rej) => {
+      PN.addListener("registration", t => res(t.value));
+      PN.addListener("registrationError", rej);
+      PN.register();
+    });
+  })().catch(e => { nativeTok = null; throw e; }));
+}
+
 async function getTok() {
+  if (PN) return getNativeTok();
   if (!(await isSupported())) return null;
   if ((await Notification.requestPermission()) !== "granted") return null;
   const reg = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
@@ -16,6 +33,7 @@ async function getTok() {
 }
 
 function onGesture(run) {
+  if (PN) return run();
   if (!("Notification" in window)) return;
   if (Notification.permission === "granted") run();
   else if (Notification.permission === "default") document.addEventListener("click", run, { once: true });
@@ -46,6 +64,13 @@ export function enableGuestPush() {
 export async function disablePush() {
   try {
     const uid = auth.currentUser?.uid;
+    if (PN) {
+      const token = await nativeTok;
+      if (uid && token) await updateDoc(doc(db, "users", uid), { fcmTokens: arrayRemove(token) });
+      await PN.unregister();
+      nativeTok = null;
+      return;
+    }
     const reg = await navigator.serviceWorker.getRegistration("/firebase-messaging-sw.js");
     if (!reg) return;
     const m = getMessaging(app);
@@ -53,5 +78,4 @@ export async function disablePush() {
     if (uid && token) await updateDoc(doc(db, "users", uid), { fcmTokens: arrayRemove(token) });
     await deleteToken(m);
   } catch (e) { console.error("push off", e); }
-  
 }
