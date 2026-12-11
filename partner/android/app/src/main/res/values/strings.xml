@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Gozzo Partner</string>
+    <string name="title_activity_main">Gozzo Partner</string>
+    <string name="package_name">in.gozzo.partner</string>
+    <string name="custom_url_scheme">in.gozzo.partner</string>
+</resources>

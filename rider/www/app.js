@@ -321,3 +321,11 @@ function remindPush() {
   if ("Notification" in window && Notification.permission === "denied")
     toast("Notifications are blocked. Enable them in Chrome site settings.");
 }
+
+if (window.Capacitor?.isNativePlatform?.()) {
+  const { App } = window.Capacitor.Plugins;
+  App.addListener("backButton", () => {
+    if (!$("#dash").hidden && $("#vOrders").hidden) setView("orders");
+    else App.minimizeApp();
+  });
+}

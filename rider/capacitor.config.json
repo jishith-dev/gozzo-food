@@ -1,0 +1,6 @@
+{
+  "appId": "in.gozzo.rider",
+  "appName": "Gozzo Rider",
+  "webDir": "www",
+  "plugins": { "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] } }
+}

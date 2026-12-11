@@ -1,0 +1,6 @@
+{
+  "appId": "in.gozzo.partner",
+  "appName": "Gozzo Partner",
+  "webDir": "www",
+  "plugins": { "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] } }
+}

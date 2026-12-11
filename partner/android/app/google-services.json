@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "561603244301",
+    "project_id": "gozzo-food",
+    "storage_bucket": "gozzo-food.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:561603244301:android:228390d14a978b2e6dc044",
+        "android_client_info": {
+          "package_name": "in.gozzo.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCZxPgHPtjC5sxGAgFLpAF_LTLvCLcMK_Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:561603244301:android:476d5bb1e55580be6dc044",
+        "android_client_info": {
+          "package_name": "in.gozzo.partner"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCZxPgHPtjC5sxGAgFLpAF_LTLvCLcMK_Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

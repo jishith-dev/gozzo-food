@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Gozzo Rider</string>
+    <string name="title_activity_main">Gozzo Rider</string>
+    <string name="package_name">in.gozzo.rider</string>
+    <string name="custom_url_scheme">in.gozzo.rider</string>
+</resources>
