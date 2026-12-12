@@ -2,5 +2,8 @@
   "appId": "in.gozzo.app",
   "appName": "gozzo",
   "webDir": "www",
-  "plugins": { "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] } }
+  "plugins": {
+     "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] },
+     "FirebaseAuthentication": { "skipNativeAuth": true, "providers": ["phone"] }
+    }
 }

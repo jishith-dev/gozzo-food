@@ -1,6 +1,6 @@
 import { auth, db } from "./firebase.js";
 import {
-  RecaptchaVerifier, signInWithPhoneNumber, signOut, onAuthStateChanged
+  RecaptchaVerifier, signInWithPhoneNumber, signOut, onAuthStateChanged, signInWithCredential, PhoneAuthProvider
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 
@@ -167,14 +167,38 @@ const otpKey = () => "gozzo_otp_" + new Date().toLocaleDateString("en-CA");
 const otpSent = () => { try { return +localStorage.getItem(otpKey()) || 0; } catch { return 0; } };
 const otpCount = () => { try { localStorage.setItem(otpKey(), otpSent() + 1); } catch {} };
 
+const isNative = window.Capacitor?.isNativePlatform?.() === true;
+
+function nativeSend(phoneNumber, resendCode) {
+  const FA = window.Capacitor.Plugins.FirebaseAuthentication;
+  return new Promise(async (resolve, reject) => {
+    try {
+      await FA.removeAllListeners();
+      await FA.addListener("phoneCodeSent", ({ verificationId }) => resolve({
+        confirm: code => signInWithCredential(auth, PhoneAuthProvider.credential(verificationId, code))
+      }));
+      await FA.addListener("phoneVerificationCompleted", e => {
+        if (e.verificationCode) { el.otp.value = e.verificationCode; el.form.requestSubmit(); }
+        else reject(new Error("instant verification without code"));
+      });
+      await FA.addListener("phoneVerificationFailed", e => reject(new Error(e.message)));
+      await FA.signInWithPhoneNumber({ phoneNumber, resendCode });
+    } catch (err) { reject(err); }
+  });
+}
+
 async function sendCode() {
   const p = phone10(el.phone.value);
   if (!p) { note("Enter a valid 10-digit mobile number"); return false; }
   if (otpSent() >= MAX_OTP_PER_DAY) { note("Daily OTP limit reached. Try again tomorrow, or continue as guest."); return false; }
   resetVerifier();
-  verifier = new RecaptchaVerifier(auth, "recaptcha-container", { size: "invisible" });
   try {
-    confirmation = await signInWithPhoneNumber(auth, "+91" + p, verifier);
+    if (isNative) {
+      confirmation = await nativeSend("+91" + p, step === "otp");
+    } else {
+      verifier = new RecaptchaVerifier(auth, "recaptcha-container", { size: "invisible" });
+      confirmation = await signInWithPhoneNumber(auth, "+91" + p, verifier);
+    }
     otpCount();
   } catch (err) {
     resetVerifier();
