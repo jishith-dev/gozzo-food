@@ -285,7 +285,7 @@ exports.placeOrder = onCall({region: "asia-south1", enforceAppCheck: true}, asyn
     await hit(`o_gp_${phone}`, 3, 3600000);
   }
   
-    const base = baseCharge(h, location.lat, location.lng);
+  const base = baseCharge(h, location.lat, location.lng);
   const ref = db.collection("orders").doc();
   const claim = db.doc(`freeDelivery/${phone}`);
 
@@ -300,7 +300,7 @@ exports.placeOrder = onCall({region: "asia-south1", enforceAppCheck: true}, asyn
         used = o.exists && o.data().status !== "cancelled";
       }
     }
-    const free = !!userId && !used && base.charge > 0 && base.charge < 60;
+    const free = !!userId && !used && base.km != null && base.charge > 0 && base.charge < 60;
     const deliveryCharge = free ? 0 : base.charge;
     if (Number(d.deliveryCharge) !== deliveryCharge) {
       throw new HttpsError("failed-precondition", "Delivery charge changed. Please check and order again", {offerUsed: used});

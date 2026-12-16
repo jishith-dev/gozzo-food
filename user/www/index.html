@@ -61,6 +61,11 @@
 </a>-->
       <button class="hamburger" id="ham" aria-label="Menu"><span></span><span></span><span></span></button>
     </div>
+    <button class="hloc" id="hLoc" type="button">
+      <img class="ico" src="assets/icons/location.svg" alt="">
+      <span id="hLocText">Set delivery location</span>
+      <b>Change ›</b>
+    </button>
   </header>
 
   <nav class="mobile-menu" id="mob">
@@ -69,6 +74,28 @@
     <a href="#" data-track>Track order</a>
     <a href="#how">How it works</a>
     <a href="#contact">Contact</a>
+  </nav>
+
+  <nav class="bnav" id="bnav">
+    <a href="#top" class="on"><svg viewBox="0 0 24 24">
+        <path d="M3 11l9-8 9 8" />
+        <path d="M5 10v10h5v-6h4v6h5V10" />
+      </svg><span>Home</span></a>
+    <a href="#hotels"><svg viewBox="0 0 24 24">
+        <path d="M3 9l1-5h16l1 5" />
+        <path d="M4 9v11h16V9" />
+        <path d="M9 20v-6h6v6" />
+      </svg><span>Hotels</span></a>
+    <a href="#" data-track><svg viewBox="0 0 24 24">
+        <path d="M21 8 12 3 3 8v8l9 5 9-5z" />
+        <path d="M3 8l9 5 9-5" />
+        <path d="M12 13v8" />
+      </svg><span>Orders</span></a>
+    <button type="button" id="bnCart"><svg viewBox="0 0 24 24">
+        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+        <path d="M3 6h18" />
+        <path d="M16 10a4 4 0 0 1-8 0" />
+      </svg><span>Cart</span><i class="count" id="bnCount" hidden>0</i></button>
   </nav>
 
   <main id="top">
@@ -334,12 +361,14 @@
             <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>,
             including applicable ordering, cancellation and refund policies.
           </p>
-          <div class="geo warn" id="geoWarn" hidden>
-            <p id="geoWarnText"></p>
-            <div class="geo-actions"><button type="button" class="btn btn-ghost" id="geoCancel">Cancel</button><button
-                type="button" class="btn btn-green" id="geoGo">Continue anyway</button></div>
-          </div>
-          <button class="btn btn-green block" id="placeBtn">Place order</button>
+          <div class="co-foot">
+  <div class="geo warn" id="geoWarn" hidden>
+    <p id="geoWarnText"></p>
+    <div class="geo-actions"><button type="button" class="btn btn-ghost" id="geoCancel">Cancel</button><button
+        type="button" class="btn btn-green" id="geoGo">Continue anyway</button></div>
+  </div>
+  <button class="btn btn-green block" id="placeBtn">Place order</button>
+</div>
         </div>
       </div>
       <div id="coDone" class="done" hidden>
@@ -402,7 +431,7 @@
       if (!b) return;
       var i = document.getElementById('searchInput');
       i.value = b.dataset.q;
-      i.dispatchEvent(new Event('input', { bubbles: true }));
+      i.dispatchEvent(new Event('input', {bubbles: true}));
       i.focus();
     });
   </script>

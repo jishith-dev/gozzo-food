@@ -20,7 +20,7 @@ initializeAppCheck(app, {
 });
 
 export const auth = getAuth(app);
-export const db = initializeFirestore(app, { experimentalForceLongPolling: true });
+export const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
 
 export const SERVICE = { name: "Chakkarakkal", lat: 11.891671, lng: 75.469713, radiusKm: 10 };
 

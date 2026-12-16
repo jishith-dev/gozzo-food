@@ -1,4 +1,4 @@
-:root{--g:#1d8c52;--g2:#2db56a;--g-pale:#e8f7ef;--cream:#faf7f1;--warm:#f0e9db;--ink:#1a140d;--ink2:#5a4a38;--gold:#f0a020;--red:#e03535;--white:#fff;--muted:#8a7f72;--line:rgba(26,20,13,.09);--sh-sm:0 2px 12px rgba(0,0,0,.05);--sh-md:0 10px 34px rgba(0,0,0,.09);--sh-lg:0 22px 60px rgba(0,0,0,.14);--r:18px;--r-sm:10px}
+:root{--g:#1d8c52;--g2:#2db56a;--g-pale:#e8f7ef;--cream:#faf7f1;--warm:#f0e9db;--ink:#1a140d;--ink2:#5a4a38;--gold:#f0a020;--red:#e03535;--white:#fff;--muted:#8a7f72;--line:rgba(26,20,13,.09);--sh-sm:0 2px 12px rgba(0,0,0,.05);--sh-md:0 10px 34px rgba(0,0,0,.09);--sh-lg:0 22px 60px rgba(0,0,0,.14);--r:18px;--r-sm:10px;}
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{font-family:'Poppins',sans-serif;background:var(--cream);color:var(--ink);-webkit-font-smoothing:antialiased;overflow-x:hidden}

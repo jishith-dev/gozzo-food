@@ -8,6 +8,8 @@ import { enablePush, enableGuestPush, disablePush } from "./push.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-functions.js";
 const placeOrderFn = httpsCallable(getFunctions(app, "asia-south1"), "placeOrder");
 
+if (window.Capacitor?.isNativePlatform?.()) { document.body.classList.add("app"); document.documentElement.classList.add("app"); }
+
 (() => {
   const BOTTOM = 12;
   const HIDE_DAYS = 3;
@@ -50,7 +52,7 @@ const HOTEL_PAGE = 6;
 const FOOD_PAGE = 12;
 const CATS = [["All", "all.svg"], ["Biryani", "biryani.svg"], ["Meals", "meals.svg"], ["North Indian", "northindian.svg"], ["South Indian", "dosa.svg"], ["Chinese", "chinese_food.svg"], ["Pizza", "pizza.svg"], ["Burger", "burger.svg"], ["Sandwich", "sandwich.svg"], ["Rolls & Wraps", "roll.svg"], ["Chicken", "chicken.svg"], ["Seafood", "seafood.svg"], ["Snacks", "snack.svg"], ["Bakery", "bakery.svg"], ["Desserts", "dessert.svg"], ["Ice Cream", "icecream.svg"], ["Juices", "juice.svg"], ["Drinks", "drinks.svg"]];
 
-const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo">${o.emoji ? esc(o.emoji) : '<img class="ico-thumbnail" ...>'}</span>`;
+const media = o => o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="${esc(o.name)}" loading="lazy">` : `<span class="emo">${o.emoji ? esc(o.emoji) : '<img class="ico-thumbnail" src="/assets/icons/dining.svg" alt="">'}</span>`;
 
 function toast(msg) {
   const t = $("#toast");
@@ -137,7 +139,7 @@ const foodCard = f => {
   const ok = f.inStock !== false && !closed;
   const off = !vs.length && f.originalPrice > f.price;
   return `
-<article class="fcard ${ok ? "" : "out"}">
+<article class="fcard ${ok ? "" : "out"}" data-food="${esc(f.id)}" style="cursor:pointer">
   <div class="media">${media(f)}${off ? `<span class="tag sale">${Math.round(100 - f.price / f.originalPrice * 100)}% off</span>` : ""}</div>
   <div class="body">
     <div class="row"><span class="veg ${f.veg === false ? "nv" : ""}"></span><h3>${esc(f.name)}</h3></div>
@@ -349,6 +351,7 @@ function change(id, d) {
   foodList.redraw();
   if ($("#varOverlay").classList.contains("open")) renderPicker();
   renderCart(d > 0);
+  if (fd.classList.contains("open")) renderFood();
   if (cart.hotelId && deliveryQuote.hotelId !== cart.hotelId) refreshQuote();
 }
 
@@ -509,7 +512,7 @@ async function isFirstOrder() {
 async function refreshQuote(forceLocate = false) {
   if (forceLocate || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lng)) await locate();
   const [q, first] = await Promise.all([calculateDeliveryQuote(), isFirstOrder()]);
-  q.firstFree = first && q.charge > 0 && q.charge < OVER_RANGE_CHARGE;
+  q.firstFree = first && q.distanceKm != null && q.charge > 0 && q.charge < OVER_RANGE_CHARGE;
   if (q.firstFree) q.charge = 0;
   deliveryQuote = q;
   renderSummary();
@@ -532,8 +535,9 @@ function renderCart(pop) {
   $("#drawerFoot").hidden = !list.length;
   const q = deliveryQuote;
   $("#cartDelLabel").textContent = "Delivery charge";
-  $("#cartDel").textContent = q.firstFree ? "FREE (first order)" : q.charge === 0 ? "FREE" : inr(q.charge);
-  $("#cartTotal").textContent = inr(cartTotal() + q.charge);
+  const known = q.distanceKm != null;
+  $("#cartDel").textContent = !known ? "Calculated at checkout" : q.firstFree ? "FREE (first order)" : q.charge === 0 ? "FREE" : inr(q.charge);
+  $("#cartTotal").textContent = inr(cartTotal() + (known ? q.charge : 0));
   $("#drawerBody").innerHTML = list.length ? list.map(i => `
     <div class="ci">
       <div class="th">${media(i)}</div>
@@ -719,18 +723,29 @@ function geoReset() {
   renderGeo();
 }
 
-function locate() {
-  return new Promise(res => {
-    if (!navigator.geolocation) { geo.status = "denied"; renderGeo(); return res(); }
-    navigator.geolocation.getCurrentPosition(p => {
-      geo.lat = p.coords.latitude;
-      geo.lng = p.coords.longitude;
-      geo.km = distKm(SERVICE.lat, SERVICE.lng, geo.lat, geo.lng);
-      geo.status = geo.km <= SERVICE.radiusKm ? "in" : "out";
+function getPos(o) {
+  return new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, o));
+}
+
+async function locate() {
+  if (!navigator.geolocation) { geo.status = "denied"; renderGeo(); return; }
+  let p;
+  try {
+    p = await getPos({ enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
+  } catch {
+    try {
+      p = await getPos({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    } catch {
+      geo.status = "denied";
       renderGeo();
-      res();
-    }, () => { geo.status = "denied"; renderGeo(); res(); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
-  });
+      return;
+    }
+  }
+  geo.lat = p.coords.latitude;
+  geo.lng = p.coords.longitude;
+  geo.km = distKm(SERVICE.lat, SERVICE.lng, geo.lat, geo.lng);
+  geo.status = geo.km <= SERVICE.radiusKm ? "in" : "out";
+  renderGeo();
 }
 
 const STEPS = [["placed", "Placed"], ["accepted", "Accepted"], ["preparing", "Preparing"], ["ready", "Ready"], ["out_for_delivery", "On the way"], ["delivered", "Delivered"]];
@@ -922,6 +937,8 @@ $("#mapOk").addEventListener("click", () => {
   geo.km = distKm(SERVICE.lat, SERVICE.lng, c.lat, c.lng);
   geo.status = geo.km <= SERVICE.radiusKm ? "in" : "out";
   geo.confirmed = false;
+  try { localStorage.setItem(LOC_KEY, JSON.stringify({ place: pin.addr?.place || "", text: pin.addr?.text || "", lat: c.lat, lng: c.lng })); } catch { }
+  renderLoc();
   $("#geoWarn").hidden = true;
   renderGeo();
   if (pin.addr?.text) $("#cAddress").value = pin.addr.text;
@@ -931,6 +948,73 @@ $("#mapOk").addEventListener("click", () => {
   refreshQuote();
 });
 
+const fd = document.createElement("div");
+fd.id = "fdOverlay";
+document.body.appendChild(fd);
+let fdId = null;
+
+const foodPrice = f => {
+  const vs = vars(f);
+  return vs.length ? `<small class="from">from</small> ${inr(Math.min(...vs.map(v => +v.price)))}` : inr(f.price);
+};
+
+const foodBtn = f => {
+  const vs = vars(f);
+  const closed = closedIds.has(f.hotelId);
+  if (f.inStock === false || closed) return `<span class="oos">${closed ? "Hotel closed" : "Sold out"}</span>`;
+  if (vs.length) {
+    const q = cartList().filter(i => (i.foodId || i.id) === f.id).reduce((a, i) => a + i.qty, 0);
+    return `<button class="add" data-pick="${esc(f.id)}">Add${q ? " · " + q : ""}</button>`;
+  }
+  const q = cart.items[f.id]?.qty || 0;
+  return q ? stepper(f.id, q) : `<button class="add" data-add="${esc(f.id)}">Add</button>`;
+};
+
+function renderFood() {
+  const f = foods.get(fdId);
+  if (!f) return;
+  const rec = [...foods.values()]
+    .filter(x => x.id !== f.id && x.inStock !== false && !closedIds.has(x.hotelId))
+    .sort((a, b) => (b.hotelId === f.hotelId) - (a.hotelId === f.hotelId))
+    .slice(0, 8);
+  fd.innerHTML = `
+<div style="position:sticky;top:0;z-index:2;background:#fff;padding:12px 16px"><button id="fdClose" style="border:0;background:#f0e9db;border-radius:10px;padding:8px 14px;font:600 14px Poppins,sans-serif">← Back</button></div>
+<div style="max-width:640px;margin:0 auto;padding:0 16px 40px">
+  <div class="media" style="border-radius:16px;overflow:hidden">${media(f)}</div>
+  <div class="row" style="margin-top:14px"><span class="veg ${f.veg === false ? "nv" : ""}"></span><h2 style="margin:0">${esc(f.name)}</h2></div>
+  <p class="by">${esc(f.hotelName)}</p>
+  <p class="desc" style="white-space:normal;-webkit-line-clamp:unset;display:block">${esc(f.description) || ""}</p>
+  <div class="foot" style="margin-top:12px"><div class="price">${foodPrice(f)}</div>${foodBtn(f)}</div>
+  ${rec.length ? `<h3 style="margin:28px 0 12px">Recommended</h3><div class="grid foods">${rec.map(foodCard).join("")}</div>` : ""}
+</div>`;
+}
+
+function openFood(id) {
+  const was = fd.classList.contains("open");
+  fdId = id;
+  renderFood();
+  fd.scrollTop = 0;
+  if (was) return;
+  history.pushState({ fd: 1 }, "");
+  fd.classList.remove("open");
+  void fd.offsetWidth;
+  fd.classList.add("open");
+  document.body.style.overflow = "hidden";
+}
+
+function closeFood() {
+  if (!fd.classList.contains("open")) return;
+  fd.classList.remove("open");
+  document.body.style.overflow = "";
+}
+
+window.addEventListener("popstate", closeFood);
+
+fd.addEventListener("click", e => {
+  if (e.target.closest("#fdClose")) return history.back();
+  setTimeout(renderFood, 60);
+});
+
 document.addEventListener("click", async e => {
   const t = e.target;
   let b;
@@ -938,6 +1022,7 @@ document.addEventListener("click", async e => {
   if ((b = t.closest("[data-pick]"))) return openPicker(b.dataset.pick);
   if ((b = t.closest("[data-add]"))) return change(b.dataset.add, 1);
   if ((b = t.closest("[data-dec]"))) return change(b.dataset.dec, -1);
+  if ((b = t.closest("[data-food]"))) return openFood(b.dataset.food);
   if ((b = t.closest("[data-hotel]"))) {
     filt.hotel = b.dataset.hotel;
     filt.hotelName = b.dataset.name || "";
@@ -1074,9 +1159,10 @@ function remindPush() {
 })();
 
 if (window.Capacitor?.isNativePlatform?.()) {
-  window.Capacitor.Plugins.App.addListener("backButton", ({ canGoBack }) => {
+  window.Capacitor.Plugins.App?.addListener("backButton", ({ canGoBack }) => {
+    if (fd.classList.contains("open")) return history.back();
     const layers = [
-      ["#mapOverlay", "#mapClose"], ["#varOverlay", "#varClose"], ["#authOverlay", "#authClose"],
+      ["#fdOverlay", "#fdClose"], ["#mapOverlay", "#mapClose"], ["#varOverlay", "#varClose"], ["#authOverlay", "#authClose"],
       ["#coOverlay", "#coClose"], ["#trOverlay", "#trClose"], ["#drawer", "#cartClose"], ["#mob", "#ham"]
     ];
     const top = layers.find(([el]) => $(el).classList.contains("open"));
@@ -1085,3 +1171,24 @@ if (window.Capacitor?.isNativePlatform?.()) {
     else window.Capacitor.Plugins.App.exitApp();
   });
 }
+
+const LOC_KEY = "gozzo_loc";
+const savedLoc = () => { try { return JSON.parse(localStorage.getItem(LOC_KEY)); } catch { return null; } };
+function renderLoc() {
+  const s = savedLoc();
+  $("#hLocText").textContent = s ? (s.place || (s.text || "").split(",").slice(0, 2).join(",") || "Pinned location") : "Set delivery location";
+}
+$("#hLoc").addEventListener("click", openMap);
+renderLoc();
+
+const cc = $("#cartCount"), bc = $("#bnCount");
+const syncBn = () => { bc.textContent = cc.textContent; bc.hidden = !+cc.textContent; };
+new MutationObserver(syncBn).observe(cc, { childList: true, characterData: true, subtree: true });
+syncBn();
+$("#bnCart").addEventListener("click", () => $("#cartBtn").click());
+
+document.querySelectorAll("#bnav a").forEach(a => a.addEventListener("click", () => {
+  if (!a.getAttribute("href").startsWith("#") || a.hasAttribute("data-track") || a.getAttribute("href") === "#") return;
+  document.querySelectorAll("#bnav a").forEach(x => x.classList.remove("on"));
+  a.classList.add("on");
+}));
