@@ -6,7 +6,7 @@
      "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] },
      "FirebaseAuthentication": { "skipNativeAuth": true, "providers": ["phone"] },
     "SplashScreen": {
-      "launchShowDuration": 2000,
+      "launchShowDuration": 0,
       "launchAutoHide": true,
       "backgroundColor": "#FFFFFF",
       "androidScaleType": "CENTER_CROP",

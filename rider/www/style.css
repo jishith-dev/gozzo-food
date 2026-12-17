@@ -269,3 +269,7 @@ select:focus{border-color:var(--g);background:var(--white)}
 @media (prefers-reduced-motion: reduce) {
   #boot .boot-spin, #boot .boot-dots i { animation: none; }
 }
+.upi-qr{display:block;width:100%;max-width:240px;margin:10px auto;border-radius:12px}
+.pw{position:relative}
+.pw input{width:100%;padding-right:64px}
+.pw-btn{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:#1d8c52;font:600 13px Poppins,sans-serif;padding:8px;cursor:pointer}

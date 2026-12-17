@@ -22,7 +22,7 @@ initializeAppCheck(app, {
 export const auth = getAuth(app);
 export const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
 
-export const SERVICE = { name: "Chakkarakkal", lat: 11.891671, lng: 75.469713, radiusKm: 10 };
+export const SERVICE = { name: "Chakkarakkal", lat: 11.891671, lng: 75.469713, radiusKm: 6 };
 
 export const PHONE = "918606564151";
 export const WHATSAPP = "918606564151";

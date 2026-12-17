@@ -208,7 +208,9 @@ async function sendCode() {
   return true;
 }
 
-export function openAuth() {
+export async function openAuth() {
+  await ready;
+  if (session.user) return true;
   setStep("phone");
   el.overlay.classList.add("open");
   return new Promise(r => (resolver = r));

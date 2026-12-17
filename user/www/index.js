@@ -359,9 +359,9 @@ const cartList = () => Object.values(cart.items);
 const cartTotal = () => cartList().reduce((a, i) => a + i.price * i.qty, 0);
 
 
-const DELIVERY_FALLBACK = 25;   // used only when distance is unknown
-const OVER_RANGE_CHARGE = 60;
-const TIERS = [[1, 0], [3, 29], [6, 49], [10, 59]];
+const DELIVERY_FALLBACK = 35;
+const OVER_RANGE_CHARGE = 89;
+const TIERS = [[1, 15], [3, 35], [6, 59]];
 const chargeFor = km => (TIERS.find(([max]) => km <= max) || [])[1] ?? OVER_RANGE_CHARGE;
 
 let deliveryQuote = {
@@ -656,11 +656,8 @@ async function placeOrderInner() {
   if (!list.length) return toast("Your cart is empty");
 
   if (geo.status === "idle") await locate();
-  if (geo.status === "out" && !geo.confirmed) {
-    $("#geoWarnText").textContent = `You're about ${geo.km.toFixed(0)} km from ${SERVICE.name}. We deliver only within ${SERVICE.radiusKm} km, so we may not be able to deliver to your place. Do you still want to continue?`;
-    $("#geoWarn").hidden = false;
-    return;
-  }
+  if (geo.lat == null) return toast("Please pin your location on the map");
+  if (geo.status === "out") return toast(`Sorry, we deliver only within ${SERVICE.radiusKm} km of ${SERVICE.name}`);
 
   const subtotal = cartTotal();
   const total = subtotal + deliveryQuote.charge;
@@ -913,6 +910,9 @@ async function openMap() {
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(pin.map);
     pin.map.on("moveend", () => { clearTimeout(pin.timer); pin.timer = setTimeout(lookupPin, 700); });
     pin.map.setView(start, 17);
+    L.circle([SERVICE.lat, SERVICE.lng], { radius: SERVICE.radiusKm * 1000, color: "#1d8c52", fillOpacity: 0.06, interactive: false }).addTo(pin.map);
+    pin.map.setMaxBounds(L.latLng(SERVICE.lat, SERVICE.lng).toBounds(SERVICE.radiusKm * 2600));
+    pin.map.setMinZoom(12);
   } else if (pin.addr?.text) {
     $("#mapAddr").textContent = pin.addr.text;
   }
@@ -932,6 +932,8 @@ $("#mapMe").addEventListener("click", async () => {
 $("#mapOk").addEventListener("click", () => {
   if (!pin.map) return;
   const c = pin.map.getCenter();
+  if (distKm(SERVICE.lat, SERVICE.lng, c.lat, c.lng) > SERVICE.radiusKm)
+  return toast("We don't deliver there. Move the pin inside the circle.");
   geo.lat = c.lat;
   geo.lng = c.lng;
   geo.km = distKm(SERVICE.lat, SERVICE.lng, c.lat, c.lng);
@@ -1094,6 +1096,7 @@ onSession(() => {
   if (cartList().length) refreshQuote();
 });
 renderAccount();
+ready.then(() => { $("#acctBtn").disabled = false; });
 renderCart();
 hotelList.reset([["approved", "==", true]]);
 applyFilters();

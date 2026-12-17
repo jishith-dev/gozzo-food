@@ -1,0 +1,95 @@
+{
+  "name": "gozzo-food",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "sync": "cap sync android",
+    "open": "cap open android"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jishith-dev/gozzo-food.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/jishith-dev/gozzo-food/issues"
+  },
+  "homepage": "https://github.com/jishith-dev/gozzo-food#readme",
+  "dependencies": {
+    "@capacitor-firebase/authentication": "^8.7.0",
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/push-notifications": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2",
+    "firebase": "^12.19.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.0"
+  }
+}
+{
+  "appId": "in.gozzo.app",
+  "appName": "gozzo",
+  "webDir": "www",
+  "plugins": {
+     "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] },
+     "FirebaseAuthentication": { "skipNativeAuth": true, "providers": ["phone"] },
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "launchAutoHide": true,
+      "backgroundColor": "#FFFFFF",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false
+      }
+    }
+}
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Base application theme. -->
+    <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
+        <!-- Customize your theme here. -->
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+        <item name="colorAccent">@color/colorAccent</item>
+    </style>
+
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:background">@null</item>
+    </style>
+
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">#FFFFFF</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    </style>
+</resources>package in.gozzo.app;
+
+import android.os.Bundle;
+import androidx.activity.EdgeToEdge;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+    }
+}
+C:\Projects\gozzo\user\android\app\src\main\res\drawable\splash.jpg
+C:\Projects\gozzo\user\android\app\src\main\res\drawable\splash_icon.xml
+android\app\src\main\res\values\styles.xml:18:    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+android\app\src\main\res\values\styles.xml:19:        <item name="android:background">@drawable/splash</item>
+android\app\src\main\res\values\styles.xml:20:        <item name="windowSplashScreenBackground">#FFFFFF</item>
+android\app\src\main\res\values\styles.xml:21:        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+android\app\src\main\res\values\styles.xml:22:        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>

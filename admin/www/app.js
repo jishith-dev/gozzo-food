@@ -339,17 +339,23 @@ function riderBlock(o) {
     const wait = since && !o.riderId ? `<span class="wait" data-since="${since}"></span>` : "";
     return `<div class="assign"><label>${o.riderId ? "Assigned to " + esc(o.riderName || "rider") + " · reassign" : "Assign rider"}${wait}</label><select data-assign="${esc(o.id)}"><option value="">Choose rider…</option>${opts}</select></div>`;
   }
-  
+  if (o.status === "delivered" && (o.deliveredByName || o.riderName)) {
+  const ph = o.deliveredByPhone || o.riderPhone;
+  return `<p class="o-note">Delivered by: ${esc(o.deliveredByName || o.riderName)}${o.deliveredVia === "admin" ? " (marked by admin)" : ""}${ph ? ` · <a href="tel:${esc(ph)}">${esc(ph)}</a>` : ""}</p>`;
+}
     if (o.riderId) return `<p class="o-note">Rider: ${esc(o.riderName || o.riderId)}${o.riderPhone ? ` · <a href="tel:${esc(o.riderPhone)}">${esc(o.riderPhone)}</a>` : ""}</p>`;
   return "";
 }
 
+const payLabel = o => o.status === "delivered"
+  ? (o.paymentMethod === "upi" ? "Paid via UPI" : o.paymentMethod === "cash" ? "Cash collected" : "Cash on delivery")
+  : "Cash on delivery";
 const fmt = t => t?.toDate?.().toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 function timeline(o) {
   const steps = [
     ["Placed", o.createdAt], ["Accepted", o.acceptedAt], ["Preparing", o.preparingAt],
-    ["Ready", o.readyAt], ["Rider assigned", o.assignedAt], ["Delivered", o.deliveredAt]
+    ["Ready", o.readyAt], ["Rider assigned", o.assignedAt], ["Picked up", o.pickedUpAt], ["Arrived", o.arrivedAt], ["Delivered", o.deliveredAt]
   ].filter(([, t]) => t?.toDate);
   if (!steps.length) return "";
   let prev = null;
@@ -394,7 +400,7 @@ function orderCard(o) {
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   ${timeline(o)}
   ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>${o.tip > 0 ? `<div class="o-bill"><span>Tip</span><span>${inr(o.tip)}</span></div>` : ""}` : ""}
-  <div class="o-foot"><span>Cash on delivery</span><strong>${inr(o.total)}</strong></div>
+  <div class="o-foot"><span>${payLabel(o)}</span><strong>${inr(o.total)}</strong></div>
   ${riderBlock(o)}
 <div class="o-acts">
   ${needCall ? `<button class="btn btn-ghost sm" data-ocharge="${esc(o.id)}">Edit delivery charge</button>` : ""}
@@ -470,7 +476,7 @@ const lists = {
     searchEl: $("#oSearch"),
     searchFields: o => [
       o.id, o.name, o.phone, o.hotelName, o.hotelId,
-      o.address, o.place, o.status, o.note, o.riderName,
+      o.address, o.place, o.status, o.note, o.riderName, o.deliveredByName,
       ...(o.items || []).map(i => i.name)
     ]
   }),
@@ -954,7 +960,7 @@ function setHtab(t) {
   document.querySelectorAll("[data-htab]").forEach(b => b.classList.toggle("on", b.dataset.htab === t && b.closest("#hTabs")));
 }
 
-const STAMP = { accepted: "acceptedAt", preparing: "preparingAt", ready: "readyAt", delivered: "deliveredAt" };
+const STAMP = { accepted: "acceptedAt", preparing: "preparingAt", ready: "readyAt", out_for_delivery: "pickedUpAt", delivered: "deliveredAt" };
 
 async function patchOrder(id, status) {
   const data = { status };
@@ -969,6 +975,12 @@ async function patchOrder(id, status) {
     data.cancelledBy = "admin";
   }
   if (STAMP[status]) data[STAMP[status]] = serverTimestamp();
+  if (status === "delivered") {
+  const cur = [...lists.orders.items(), ...modalOrders].find(x => x.id === id);
+  data.deliveredBy = cur?.riderId || "admin";
+  data.deliveredByName = cur?.riderName || "Admin";
+  data.deliveredVia = "admin";
+}
   if (status === "preparing") data.prepExtensions = 0;
   try {
     await updateDoc(doc(db, "orders", id), data);

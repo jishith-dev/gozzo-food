@@ -140,6 +140,18 @@ exports.sheetChargeUpdate = onDocumentUpdated(
     });
   });
 
+  exports.sheetPaymentUpdate = onDocumentUpdated(
+  {document: "orders/{id}", secrets: [SHEET_URL, SHEET_TOKEN]},
+  async (event) => {
+    const b = event.data.before.data();
+    const a = event.data.after.data();
+    if (a.status !== "delivered" || b.status === "delivered") return;
+    await sheetPost({
+      orderId: event.params.id,
+      payment: a.paymentMethod === "upi" ? "UPI" : "COD",
+    });
+  });
+
 const {onCall, HttpsError} = require("firebase-functions/v2/https");
 
 const {createHash} = require("crypto");
@@ -176,16 +188,16 @@ exports.guestTopic = onCall({region: "asia-south1", enforceAppCheck: true}, asyn
 function baseCharge(h, lat, lng) {
   const p = [h, h.location, h.coordinates, h.geo, h.position]
     .find((x) => x && (x.lat ?? x.latitude) != null && (x.lng ?? x.lon ?? x.longitude) != null);
-  if (!p || lat == null || lng == null) return {charge: 25, km: null};
+  if (!p || lat == null || lng == null) return {charge: 35, km: null};
   const a = Number(p.lat ?? p.latitude);
   const b = Number(p.lng ?? p.lon ?? p.longitude);
   const rad = (x) => x * Math.PI / 180;
   const v = Math.sin(rad(lat - a) / 2) ** 2 +
     Math.cos(rad(a)) * Math.cos(rad(lat)) * Math.sin(rad(lng - b) / 2) ** 2;
   const km = 12742 * Math.asin(Math.sqrt(v)) * 1.3;
-  if (!Number.isFinite(km)) return {charge: 25, km: null};
-  const tier = [[1, 0], [3, 29], [6, 49], [10, 59]].find(([max]) => km <= max);
-  return {charge: tier ? tier[1] : 60, km: +km.toFixed(2)};
+  if (!Number.isFinite(km)) return {charge: 35, km: null};
+  const tier = [[1, 15], [3, 35], [6, 59]].find(([max]) => km <= max);
+  return {charge: tier ? tier[1] : 89, km: +km.toFixed(2)};
 }
 
 exports.placeOrder = onCall({region: "asia-south1", enforceAppCheck: true}, async (request) => {
@@ -208,7 +220,7 @@ exports.placeOrder = onCall({region: "asia-south1", enforceAppCheck: true}, asyn
   const address = str(d.address, 1, 500, "Address is too long (max 500 characters)");
   const note = str(d.note, 0, 300, "Note is too long (max 300 characters)");
 
-    let userId = null; let userType = "guest";
+  let userId = null; let userType = "guest";
   if (request.auth) {
     const t = request.auth.token;
     if (t.firebase?.sign_in_provider !== "phone" || !/^\+91[6-9]\d{9}$/.test(t.phone_number || "")) {
@@ -276,6 +288,12 @@ exports.placeOrder = onCall({region: "asia-south1", enforceAppCheck: true}, asyn
     status: ["idle", "in", "out", "denied"].includes(loc.status) ? loc.status : "idle",
     distanceKm: num(loc.distanceKm), lat: num(loc.lat), lng: num(loc.lng), confirmed: loc.confirmed === true,
   };
+
+  if (location.lat == null || location.lng == null) bad("Please pin your location on the map");
+  const r = (x) => x * Math.PI / 180;
+  const z = Math.sin(r(location.lat - 11.891671) / 2) ** 2 +
+  Math.cos(r(11.891671)) * Math.cos(r(location.lat)) * Math.sin(r(location.lng - 75.469713) / 2) ** 2;
+  if (12742 * Math.asin(Math.sqrt(z)) > 6) bad("Sorry, we deliver only within 6 km of Chakkarakkal");
 
   const ipKey = createHash("sha256").update(request.rawRequest?.ip || "x").digest("hex").slice(0, 32);
   if (userId) {

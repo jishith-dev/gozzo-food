@@ -153,7 +153,11 @@ function orderCard(o, withActions) {
   ? `<p class="o-note">Head to the hotel now. You can pick up once it's marked ready.</p>`
   : o.status === "ready"
   ? `<div class="o-acts"><button class="btn btn-ghost sm" data-mute="${esc(o.id)}" ${snoozed(o.id) ? "disabled" : ""}>${snoozed(o.id) ? "Reminder set" : "Remind in 5 min"}</button><button class="btn btn-green sm" data-pick="${esc(o.id)}">Picked up</button></div>`
-  : `<div class="o-acts"><button class="btn btn-green sm" data-done="${esc(o.id)}">Mark delivered</button></div>`;
+    : !o.arrivedAt
+  ? `<div class="o-acts"><button class="btn btn-green sm" data-arrived="${esc(o.id)}">Arrived</button></div>`
+  : !payPick.get(o.id)
+  ? `<p class="o-note">How did the customer pay?</p><div class="o-acts"><button class="btn btn-ghost sm" data-pay="${esc(o.id)}" data-m="cash">Cash</button><button class="btn btn-ghost sm" data-pay="${esc(o.id)}" data-m="upi">UPI</button></div>`
+  : `${payPick.get(o.id) === "upi" ? `<img class="upi-qr" src="/assets/upi.jpg" alt="Gozzo UPI QR">` : ""}<div class="o-acts"><button class="btn btn-ghost sm" data-pay="${esc(o.id)}" data-m="${payPick.get(o.id) === "upi" ? "cash" : "upi"}">Switch to ${payPick.get(o.id) === "upi" ? "Cash" : "UPI"}</button><button class="btn btn-green sm" data-done="${esc(o.id)}">Mark delivered</button></div>`;
     const del = o.deliveryCharge;
     const sub = o.subtotal ?? o.total;
     const hotelPhone = h?.phone ? `<a class="navbtn call" href="tel:${esc(h.phone)}">Call hotel</a>` : "";
@@ -172,12 +176,13 @@ return `
       ${o.status === "cancelled" ? `<p class="o-note">${o.cancelledBy === "admin" ? "Cancelled by admin" : o.cancelledBy === "hotel" ? "Rejected by hotel" : "Cancelled"}${o.cancelReason ? ": " + esc(o.cancelReason) : ""}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   ${del != null ? `<div class="o-bill"><span>Items subtotal</span><span>${inr(sub)}</span></div><div class="o-bill"><span>Delivery${o.deliveryDistanceKm != null ? ` (${esc(o.deliveryDistanceKm)} km)` : ""}</span><span>${del === 0 ? "FREE" : inr(del)}</span></div>${o.tip > 0 ? `<div class="o-bill"><span>Tip</span><span>${inr(o.tip)}</span></div>` : ""}` : ""}
-  <div class="cash"><span>${o.status === "delivered" ? "Cash collected" : "Collect cash"}</span><strong>${inr(o.total)}</strong></div>
+  <div class="cash"><span>${o.status === "delivered" ? (o.paymentMethod === "upi" ? "Paid via UPI" : "Cash collected") : "Amount to collect"}</span><strong>${inr(o.total)}</strong></div>
   ${acts}
 </article>`;
 }
 
 function renderActive() {
+  for (const id of payPick.keys()) if (!active.some(o => o.id === id)) payPick.delete(id);
   for (const id of muted.keys()) if (!active.some(o => o.id === id && o.status === "ready")) muted.delete(id);
   const list = active.slice().sort(newest);
   $("#orderList").innerHTML = list.length
@@ -190,6 +195,7 @@ function renderActive() {
 }
 
 const mine = new Set();
+const payPick = new Map(); // order id -> 'cash' | 'upi'
 
 function listen() {
   unsub?.();
@@ -208,10 +214,12 @@ function listen() {
 let histShown = 50;
 
 function renderHist() {
-  const part = history.slice(0, histShown);
-  $("#histList").innerHTML = history.length
-    ? part.map(o => orderCard(o, false)).join("") + (history.length > histShown ? '<button class="btn btn-ghost block" data-more>Load more</button>' : "")
-    : '<div class="empty">No past deliveries yet.</div>';
+  const f = $("#histFilter").value;
+  const list = history.filter(o => f === "all" || (o.status === "delivered" && (f === "upi" ? o.paymentMethod === "upi" : o.paymentMethod !== "upi")));
+  const part = list.slice(0, histShown);
+  $("#histList").innerHTML = list.length
+    ? part.map(o => orderCard(o, false)).join("") + (list.length > histShown ? '<button class="btn btn-ghost block" data-more>Load more</button>' : "")
+    : '<div class="empty">No deliveries found.</div>';
 }
 
 async function loadHistory() {
@@ -225,7 +233,7 @@ async function loadHistory() {
   start.setHours(0, 0, 0, 0);
   const today = history.filter(o => o.status === "delivered" && (o.deliveredAt?.seconds || 0) * 1000 >= start.getTime());
   $("#stDone").textContent = today.length;
-  $("#stCash").textContent = inr(today.reduce((a, o) => a + (o.total || 0), 0));
+  $("#stCash").textContent = inr(today.filter(o => o.paymentMethod !== "upi").reduce((a, o) => a + (o.total || 0), 0));
   histShown = 50;
   renderHist();
 }
@@ -248,9 +256,13 @@ document.addEventListener("click", e => {
     return renderActive();
   }
   if ((b = e.target.closest("[data-pick]"))) return setStatus(b.dataset.pick, { status: "out_for_delivery" }, "Marked as picked up");
+  if ((b = e.target.closest("[data-arrived]"))) return setStatus(b.dataset.arrived, { arrivedAt: serverTimestamp() }, "Marked as arrived");
+  if ((b = e.target.closest("[data-pay]"))) { payPick.set(b.dataset.pay, b.dataset.m); return renderActive(); }
   if ((b = e.target.closest("[data-done]"))) {
-    if (!confirm("Confirm the order is delivered and cash is collected?")) return;
-    return setStatus(b.dataset.done, { status: "delivered", deliveredAt: serverTimestamp() }, "Marked as delivered");
+    const m = payPick.get(b.dataset.done);
+    if (!m) return;
+    if (!confirm(m === "upi" ? "Confirm UPI payment received?" : "Confirm cash collected?")) return;
+    return setStatus(b.dataset.done, { status: "delivered", deliveredAt: serverTimestamp(), paymentMethod: m }, "Marked as delivered");
   }
 });
 
@@ -291,8 +303,19 @@ $("#saveProfile").addEventListener("click", async () => {
 });
 
 $("#histRefresh").addEventListener("click", loadHistory);
+$("#histFilter").addEventListener("change", () => { histShown = 50; renderHist(); });
 $("#logoutBtn").addEventListener("click", async () => { await disablePush(); logout(); });
 $("#year").textContent = new Date().getFullYear();
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-pw]");
+  if (!b) return;
+  const i = document.getElementById(b.dataset.pw);
+  const show = i.type === "password";
+  i.type = show ? "text" : "password";
+  b.textContent = show ? "Hide" : "Show";
+  b.setAttribute("aria-label", show ? "Hide password" : "Show password");
+});
 
 onSession(s => {
   if (s.user && s.rider) {

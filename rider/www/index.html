@@ -1,131 +1,171 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="robots" content="noindex,nofollow">
-<title>Gozzo Rider</title>
-<meta name="description" content="Deliver orders for Gozzo. Pick up from partner hotels and deliver to customers nearby.">
-<link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Gozzo Rider</title>
+  <meta name="description"
+    content="Deliver orders for Gozzo. Pick up from partner hotels and deliver to customers nearby.">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
 
-<div id="boot" role="status" aria-live="polite">
-  <div class="boot-box">
-    <div class="boot-spin"></div>
-    <p>Loading<span class="boot-dots"><i>.</i><i>.</i><i>.</i></span></p>
+  <div id="boot" role="status" aria-live="polite">
+    <div class="boot-box">
+      <div class="boot-spin"></div>
+      <p>Loading<span class="boot-dots"><i>.</i><i>.</i><i>.</i></span></p>
+    </div>
   </div>
-</div>
 
-<div id="landing">
-  <header class="land-top">
-    <a href="#" class="logo">Go<em>zzo</em> <small>Rider</small></a>
-    <button class="btn btn-ghost sm" data-go="login">Log in</button>
-  </header>
-
-  <section class="land">
-    <div class="land-text">
-      <span class="eyebrow"><i class="pulse"></i> Delivery partners</span>
-      <h1>Deliver with <span>Gozzo</span>.</h1>
-      <p>Pick up orders from partner hotels and deliver them to customers around Chakkarakkal. Register, get approved and start receiving deliveries.</p>
-      <div class="perks">
-        <div><b>1</b><span><strong>Get assigned orders</strong>Orders appear on your phone instantly</span></div>
-        <div><b>2</b><span><strong>One tap navigation</strong>Open pickup and drop locations in Maps</span></div>
-<div><b>3</b><span><strong>Update as you go</strong>Mark picked up and delivered</span></div>
-      </div>
-    </div>
-
-    <div class="card auth" id="authCard">
-      <div class="tabs">
-        <button type="button" data-tab="login" class="on">Log in</button>
-        <button type="button" data-tab="register">Register</button>
-      </div>
-      <form id="authForm" novalidate>
-        <div class="field" data-reg hidden><label for="aName">Full name</label><input id="aName" type="text" autocomplete="name"></div>
-        <div class="two" data-reg hidden>
-          <div class="field"><label for="aPhone">Phone</label><input id="aPhone" type="tel" autocomplete="tel" placeholder="+91 77368 36677"></div>
-          <div class="field"><label for="aVehicle">Vehicle</label>
-            <select id="aVehicle"><option>Bike</option><option>Scooter</option><option>Bicycle</option><option>On foot</option></select></div>
-        </div>
-        <div class="field"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email"></div>
-        <div class="field"><label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password"></div>
-        <label class="check" data-reg hidden>
-  <input type="checkbox" id="aAgree">
-  <span>I agree to the
-    <a href="/terms.html#riders" target="_blank" rel="noopener">Terms &amp; Conditions</a>
-    and
-    <a href="https://gozzo-food.web.app/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>,
-    including the rider delivery and cash handling policies.
-  </span>
-</label>
-        <p class="msg" id="authMsg"></p>
-        <button class="btn btn-green block" id="authSubmit" type="submit">Log in</button>
-        <button class="link" id="authForgot" type="button">Forgot password?</button>
-      </form>
-    </div>
-  </section>
-
-  <footer class="land-foot">&copy; <span id="year"></span> Gozzo. Rider portal.</footer>
-</div>
-
-<div id="dash" class="dash" hidden>
-  <aside class="side">
-    <a href="#" class="logo">Go<em>zzo</em> <small>Rider</small></a>
-    <nav>
-      <button data-view="orders" class="on"><img class="ico" src="/assets/icons/orders.svg" alt="orders"><b>Orders</b><i class="badge" id="orderBadge" hidden>0</i></button>
-      <button data-view="history"><img class="ico" src="/assets/icons/history.svg" alt="History"><b>History</b></button>
-      <button data-view="profile">
-        <img class="ico" src="/assets/icons/profile.svg" alt="Profile">
-        <b>Profile</b></button>
-    </nav>
-    <button class="out" id="logoutBtn">
-      <img class="ico" src="/assets/icons/logout.svg" alt="Logout">
-      <b>Log out</b></button>
-  </aside>
-
-  <div class="main">
-    <header class="top">
-      <div><h1 id="viewTitle">Orders</h1><small id="riderName"></small></div>
-      <label class="open-sw"><span id="onlineLabel">Offline</span><span class="sw"><input type="checkbox" id="onlineSw"><i></i></span></label>
+  <div id="landing">
+    <header class="land-top">
+      <a href="#" class="logo">Go<em>zzo</em> <small>Rider</small></a>
+      <button class="btn btn-ghost sm" data-go="login">Log in</button>
     </header>
 
-    <div class="banner" id="banner" hidden>Your account is under review. You will start receiving deliveries once it is approved.</div>
-
-    <section id="vOrders">
-      <div class="orders" id="orderList"></div>
-    </section>
-
-    <section id="vHistory" hidden>
-      <div class="stats2">
-        <div class="stat"><span>Delivered today</span><strong id="stDone">0</strong></div>
-        <div class="stat"><span>Cash collected today</span><strong id="stCash">₹0</strong></div>
-      </div>
-      <div class="bar"><p>Recent deliveries</p><button class="btn btn-ghost sm" id="histRefresh">Refresh</button></div>
-      <div class="orders" id="histList"></div>
-    </section>
-
-    <section id="vProfile" hidden>
-      <div class="card prof">
-        <div class="field"><label for="pName">Full name</label><input id="pName" type="text"></div>
-        <div class="two">
-          <div class="field"><label for="pPhone">Phone</label><input id="pPhone" type="tel"></div>
-          <div class="field"><label for="pVehicle">Vehicle</label>
-            <select id="pVehicle"><option>Bike</option><option>Scooter</option><option>Bicycle</option><option>On foot</option></select></div>
+    <section class="land">
+      <div class="land-text">
+        <span class="eyebrow"><i class="pulse"></i> Delivery partners</span>
+        <h1>Deliver with <span>Gozzo</span>.</h1>
+        <p>Pick up orders from partner hotels and deliver them to customers around Chakkarakkal. Register, get approved
+          and start receiving deliveries.</p>
+        <div class="perks">
+          <div><b>1</b><span><strong>Get assigned orders</strong>Orders appear on your phone instantly</span></div>
+          <div><b>2</b><span><strong>One tap navigation</strong>Open pickup and drop locations in Maps</span></div>
+          <div><b>3</b><span><strong>Update as you go</strong>Mark picked up and delivered</span></div>
         </div>
-        <button class="btn btn-green" id="saveProfile">Save changes</button>
+      </div>
+
+      <div class="card auth" id="authCard">
+        <div class="tabs">
+          <button type="button" data-tab="login" class="on">Log in</button>
+          <button type="button" data-tab="register">Register</button>
+        </div>
+        <form id="authForm" novalidate>
+          <div class="field" data-reg hidden><label for="aName">Full name</label><input id="aName" type="text"
+              autocomplete="name"></div>
+          <div class="two" data-reg hidden>
+            <div class="field"><label for="aPhone">Phone</label><input id="aPhone" type="tel" autocomplete="tel"
+                placeholder="+91 77368 36677"></div>
+            <div class="field"><label for="aVehicle">Vehicle</label>
+              <select id="aVehicle">
+                <option>Bike</option>
+                <option>Scooter</option>
+                <option>Bicycle</option>
+                <option>On foot</option>
+              </select>
+            </div>
+          </div>
+          <div class="field"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email">
+          </div>
+          <div class="field"><label for="aPass">Password</label>
+            <div class="pw">
+              <input id="aPass" type="password" autocomplete="current-password">
+              <button type="button" class="pw-btn" data-pw="aPass" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <label class="check" data-reg hidden>
+            <input type="checkbox" id="aAgree">
+            <span>I agree to the
+              <a href="/terms.html#riders" target="_blank" rel="noopener">Terms &amp; Conditions</a>
+              and
+              <a href="https://gozzo-food.web.app/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>,
+              including the rider delivery and cash handling policies.
+            </span>
+          </label>
+          <p class="msg" id="authMsg"></p>
+          <button class="btn btn-green block" id="authSubmit" type="submit">Log in</button>
+          <button class="link" id="authForgot" type="button">Forgot password?</button>
+        </form>
       </div>
     </section>
+
+    <footer class="land-foot">&copy; <span id="year"></span> Gozzo. Rider portal.</footer>
   </div>
-</div>
 
-<div class="toast" id="toast"></div>
+  <div id="dash" class="dash" hidden>
+    <aside class="side">
+      <a href="#" class="logo">Go<em>zzo</em> <small>Rider</small></a>
+      <nav>
+        <button data-view="orders" class="on"><img class="ico" src="/assets/icons/orders.svg"
+            alt="orders"><b>Orders</b><i class="badge" id="orderBadge" hidden>0</i></button>
+        <button data-view="history"><img class="ico" src="/assets/icons/history.svg"
+            alt="History"><b>History</b></button>
+        <button data-view="profile">
+          <img class="ico" src="/assets/icons/profile.svg" alt="Profile">
+          <b>Profile</b></button>
+      </nav>
+      <button class="out" id="logoutBtn">
+        <img class="ico" src="/assets/icons/logout.svg" alt="Logout">
+        <b>Log out</b></button>
+    </aside>
 
-<script type="module" src="app.js"></script>
+    <div class="main">
+      <header class="top">
+        <div>
+          <h1 id="viewTitle">Orders</h1><small id="riderName"></small>
+        </div>
+        <label class="open-sw"><span id="onlineLabel">Offline</span><span class="sw"><input type="checkbox"
+              id="onlineSw"><i></i></span></label>
+      </header>
+
+      <div class="banner" id="banner" hidden>Your account is under review. You will start receiving deliveries once it
+        is approved.</div>
+
+      <section id="vOrders">
+        <div class="orders" id="orderList"></div>
+      </section>
+
+      <section id="vHistory" hidden>
+        <div class="stats2">
+          <div class="stat"><span>Delivered today</span><strong id="stDone">0</strong></div>
+          <div class="stat"><span>Cash collected today</span><strong id="stCash">₹0</strong></div>
+        </div>
+        <div class="bar">
+          <p>Recent deliveries</p>
+          <select id="histFilter">
+            <option value="all">All payments</option>
+            <option value="cash">COD</option>
+            <option value="upi">UPI</option>
+          </select>
+          <button class="btn btn-ghost sm" id="histRefresh">Refresh</button>
+        </div>
+        <div class="orders" id="histList"></div>
+      </section>
+
+      <section id="vProfile" hidden>
+        <div class="card prof">
+          <div class="field"><label for="pName">Full name</label><input id="pName" type="text"></div>
+          <div class="two">
+            <div class="field"><label for="pPhone">Phone</label><input id="pPhone" type="tel"></div>
+            <div class="field"><label for="pVehicle">Vehicle</label>
+              <select id="pVehicle">
+                <option>Bike</option>
+                <option>Scooter</option>
+                <option>Bicycle</option>
+                <option>On foot</option>
+              </select>
+            </div>
+          </div>
+          <button class="btn btn-green" id="saveProfile">Save changes</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module" src="app.js"></script>
 </body>
+
 </html>
