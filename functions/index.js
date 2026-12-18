@@ -197,7 +197,7 @@ function baseCharge(h, lat, lng) {
   const km = 12742 * Math.asin(Math.sqrt(v)) * 1.3;
   if (!Number.isFinite(km)) return {charge: 35, km: null};
   const tier = [[1, 15], [3, 35], [6, 59]].find(([max]) => km <= max);
-  return {charge: tier ? tier[1] : 89, km: +km.toFixed(2)};
+  return {charge: tier ? tier[1] : 69, km: +km.toFixed(2)};
 }
 
 exports.placeOrder = onCall({region: "asia-south1", enforceAppCheck: true}, async (request) => {
@@ -295,6 +295,12 @@ exports.placeOrder = onCall({region: "asia-south1", enforceAppCheck: true}, asyn
   Math.cos(r(11.891671)) * Math.cos(r(location.lat)) * Math.sin(r(location.lng - 75.469713) / 2) ** 2;
   if (12742 * Math.asin(Math.sqrt(z)) > 6) bad("Sorry, we deliver only within 6 km of Chakkarakkal");
 
+  const base = baseCharge(h, location.lat, location.lng);
+  const sent = Number(d.deliveryCharge);
+  if (sent !== base.charge && sent !== 0) {
+    throw new HttpsError("failed-precondition", "Delivery charge changed. Please check and order again");
+  }
+
   const ipKey = createHash("sha256").update(request.rawRequest?.ip || "x").digest("hex").slice(0, 32);
   if (userId) {
     await hit(`o_u_${userId}`, 4, 3600000);
@@ -303,7 +309,6 @@ exports.placeOrder = onCall({region: "asia-south1", enforceAppCheck: true}, asyn
     await hit(`o_gp_${phone}`, 3, 3600000);
   }
   
-  const base = baseCharge(h, location.lat, location.lng);
   const ref = db.collection("orders").doc();
   const claim = db.doc(`freeDelivery/${phone}`);
 

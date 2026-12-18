@@ -233,7 +233,7 @@ async function loadHistory() {
   start.setHours(0, 0, 0, 0);
   const today = history.filter(o => o.status === "delivered" && (o.deliveredAt?.seconds || 0) * 1000 >= start.getTime());
   $("#stDone").textContent = today.length;
-  $("#stCash").textContent = inr(today.filter(o => o.paymentMethod !== "upi").reduce((a, o) => a + (o.total || 0), 0));
+  $("#stCash").textContent = inr(today.reduce((a, o) => a + (o.total || 0), 0));
   histShown = 50;
   renderHist();
 }

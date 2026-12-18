@@ -5,7 +5,7 @@ import { reauthenticateWithCredential, EmailAuthProvider } from "https://www.gst
 import { enablePush, disablePush } from "./push.js";
 import {
   collection, doc, setDoc, addDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit,
-  startAfter, writeBatch, serverTimestamp, Timestamp, onSnapshot, getDoc
+  startAfter, writeBatch, serverTimestamp, Timestamp, onSnapshot, getDoc, deleteField
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 import { session, onSession, logout, note } from "./auth.js";
 
@@ -395,7 +395,7 @@ function orderCard(o) {
   <div class="o-cust"><strong>${esc(o.name)}</strong><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
   <p class="o-addr">${esc(o.address)}, ${esc(o.place)} ${map}</p>
   ${flag}
-  ${needCall ? `<p class="flag">Delivery charge ₹${del}. Call the customer to confirm the distance and change if needed</p>` : ""}
+  ${needCall ? `<p class="flag">Delivery charge ₹${del ?? 0}. Call the customer to confirm the distance and change if needed</p>` : ""}
   ${o.note ? `<p class="o-note"><img class="ico" src="/assets/icons/note.svg" alt="Note"> ${esc(o.note)}</p>` : ""}
   <ul class="o-items">${(o.items || []).map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${inr(i.price * i.qty)}</span></li>`).join("")}</ul>
   ${timeline(o)}
@@ -663,6 +663,25 @@ function watchReady() {
     }
     first = false;
   }, e => { console.error(e); readyUnsub = null; });
+}
+
+let badgeUnsubs = [];
+function watchBadges() {
+  if (badgeUnsubs.length) return;
+  badgeUnsubs = [
+    onSnapshot(query(collection(db, "hotels"), where("approved", "==", false)), s => {
+      const b = $("#pendBadge");
+      b.hidden = !s.size;
+      b.textContent = s.size;
+      if (view === "dashboard") scheduleLive();
+    }, e => console.error(e)),
+    onSnapshot(collection(db, "deletedAccounts"), s => {
+      const b = $("#delBadge");
+      b.hidden = !s.size;
+      b.textContent = s.size;
+      if (view === "deleted") loaders.deleted();
+    }, e => console.error(e))
+  ];
 }
 
 // waiting timers on Ready cards
@@ -945,6 +964,7 @@ const loaders = {
 
 function setView(v) {
   watchReady();
+  watchBadges();
   view = v;
   Object.keys(TITLES).forEach(k => ($("#v" + k[0].toUpperCase() + k.slice(1)).hidden = k !== v));
   document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === v));
@@ -975,6 +995,15 @@ async function patchOrder(id, status) {
     data.cancelledBy = "admin";
   }
   if (STAMP[status]) data[STAMP[status]] = serverTimestamp();
+if (status === "cancelled") data.cancelledAt = serverTimestamp();
+else {
+  const flow = ["placed", "accepted", "preparing", "ready", "out_for_delivery", "delivered"];
+  const idx = flow.indexOf(status);
+  flow.forEach((s, i) => { if (i > idx && STAMP[s]) data[STAMP[s]] = deleteField(); });
+  if (idx < 5) data.arrivedAt = deleteField();
+  if (idx < 5) Object.assign(data, { deliveredBy: deleteField(), deliveredByName: deleteField(), deliveredVia: deleteField(), deliveredByPhone: deleteField() });
+  Object.assign(data, { cancelledAt: deleteField(), cancelReason: deleteField(), cancelledBy: deleteField() });
+}
   if (status === "delivered") {
   const cur = [...lists.orders.items(), ...modalOrders].find(x => x.id === id);
   data.deliveredBy = cur?.riderId || "admin";
@@ -998,7 +1027,7 @@ async function patchOrder(id, status) {
 async function editCharge(id) {
   const o = [...lists.orders.items(), ...modalOrders].find(x => x.id === id);
   if (!o) return;
-  const input = prompt(`New delivery charge for #${id.slice(0, 6).toUpperCase()} (current ₹${o.deliveryCharge}):`, o.deliveryCharge);
+  const input = prompt(`New delivery charge for #${id.slice(0, 6).toUpperCase()} (current ₹${o.deliveryCharge ?? 0}):`, o.deliveryCharge ?? 0);
   if (input === null) return;
   const charge = Number(input);
   if (!Number.isFinite(charge) || charge < 0) return toast("Enter a valid amount");
@@ -1033,6 +1062,7 @@ async function toggleApprove(id) {
   const v = !h.approved;
   try {
     await updateDoc(doc(db, "hotels", id), { approved: v });
+    await syncApproved(id, v);
     h.approved = v;
     toast(v ? "Hotel approved" : "Hotel unapproved");
     loaders[view]();
@@ -1191,6 +1221,7 @@ async function saveHotel() {
         if (editHotel) {
       d.imageUrl = await hotelPic.upload("hotels", editHotel.id);
       await updateDoc(doc(db, "hotels", editHotel.id), d);
+      if (!!editHotel.approved !== d.approved) await syncApproved(editHotel.id, d.approved);
 
       if (d.name !== editHotel.name) await renameFoods(editHotel.id, d.name);
     } else {
@@ -1543,6 +1574,8 @@ onSession(async s => {
     lastAuth = 0;
     readyUnsub?.();
     readyUnsub = null;
+    badgeUnsubs.forEach(u => u());
+    badgeUnsubs = [];
     stopRing();
     liveOrders = [];
     hotels.clear();

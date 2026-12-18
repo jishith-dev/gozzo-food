@@ -360,7 +360,7 @@ const cartTotal = () => cartList().reduce((a, i) => a + i.price * i.qty, 0);
 
 
 const DELIVERY_FALLBACK = 35;
-const OVER_RANGE_CHARGE = 89;
+const OVER_RANGE_CHARGE = 69;
 const TIERS = [[1, 15], [3, 35], [6, 59]];
 const chargeFor = km => (TIERS.find(([max]) => km <= max) || [])[1] ?? OVER_RANGE_CHARGE;
 
@@ -401,6 +401,15 @@ function getCoordinates(data) {
   return null;
 }
 
+async function roadKm(a, b, c, d) {
+  try {
+    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${b},${a};${d},${c}?overview=false`, { signal: AbortSignal.timeout(4000) });
+    const m = (await r.json()).routes?.[0]?.distance;
+    if (m > 0) return m / 1000;
+  } catch { }
+  return distKm(a, b, c, d) * 1.3;
+}
+
 async function calculateDeliveryQuote() {
   const quote = {
     hotelId: cart.hotelId,
@@ -425,7 +434,7 @@ async function calculateDeliveryQuote() {
       return quote;
     }
 
-    const km = distKm(hotelCoords.lat, hotelCoords.lng, geo.lat, geo.lng) * 1.3;
+    const km = await roadKm(hotelCoords.lat, hotelCoords.lng, geo.lat, geo.lng);
 
     quote.distanceKm = +km.toFixed(2);
     quote.charge = chargeFor(km);
@@ -510,7 +519,7 @@ async function isFirstOrder() {
 }
 
 async function refreshQuote(forceLocate = false) {
-  if (forceLocate || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lng)) await locate();
+  if (forceLocate || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lng)) await locate(forceLocate);
   const [q, first] = await Promise.all([calculateDeliveryQuote(), isFirstOrder()]);
   q.firstFree = first && q.distanceKm != null && q.charge > 0 && q.charge < OVER_RANGE_CHARGE;
   if (q.firstFree) q.charge = 0;
@@ -535,7 +544,7 @@ function renderCart(pop) {
   $("#drawerFoot").hidden = !list.length;
   const q = deliveryQuote;
   $("#cartDelLabel").textContent = "Delivery charge";
-  const known = q.distanceKm != null;
+  const known = q.distanceKm != null && geo.src === "pin";
   $("#cartDel").textContent = !known ? "Calculated at checkout" : q.firstFree ? "FREE (first order)" : q.charge === 0 ? "FREE" : inr(q.charge);
   $("#cartTotal").textContent = inr(cartTotal() + (known ? q.charge : 0));
   $("#drawerBody").innerHTML = list.length ? list.map(i => `
@@ -580,6 +589,25 @@ const closeCart = () => { $("#overlay").classList.remove("open"); $("#drawer").c
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
 
+function pickLocation() {
+  return new Promise(res => {
+    const ok = $("#mapOk"), close = $("#mapClose"), ov = $("#mapOverlay");
+    const finish = v => {
+      ok.removeEventListener("click", onOk);
+      close.removeEventListener("click", onX);
+      ov.removeEventListener("click", onOv);
+      res(v);
+    };
+    const onOk = () => { if (geo.src === "pin" && !ov.classList.contains("open")) finish(true); };
+    const onX = () => finish(false);
+    const onOv = e => { if (e.target.id === "mapOverlay") finish(false); };
+    ok.addEventListener("click", onOk);
+    close.addEventListener("click", onX);
+    ov.addEventListener("click", onOv);
+    openMap();
+  });
+}
+
 async function checkout() {
   const btn = $("#checkoutBtn");
   if (btn.disabled) return;
@@ -615,6 +643,12 @@ async function checkout() {
     $("#coHint").textContent = session.user
       ? (p.phone && p.address ? "Your saved details are filled in. Edit if needed." : "Fill this once. We'll remember it for next time.")
       : "Ordering as guest. Sign in to save your details for next time.";
+
+     if (geo.src !== "pin") {
+  closeCart();
+  toast("Confirm your delivery location on the map");
+  if (!await pickLocation()) return;
+}
 
     await withTimeout(refreshQuote(), 6000);
     renderSummary();
@@ -696,12 +730,24 @@ async function placeOrderInner() {
   }
 }
 
-const geo = { status: "idle", km: null, lat: null, lng: null, confirmed: false };
+const geo = { status: "idle", km: null, lat: null, lng: null, confirmed: false, src: null };
 const rad = x => x * Math.PI / 180;
 const distKm = (a, b, c, d) => {
   const h = Math.sin(rad(c - a) / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(rad(d - b) / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(h));
 };
+
+const LOC_KEY = "gozzo_loc";
+const savedLoc = () => { try { return JSON.parse(localStorage.getItem(LOC_KEY)); } catch { return null; } };
+
+function setPoint(lat, lng, src) {
+  geo.lat = lat; geo.lng = lng; geo.src = src;
+  geo.km = distKm(SERVICE.lat, SERVICE.lng, lat, lng);
+  geo.status = geo.km <= SERVICE.radiusKm ? "in" : "out";
+}
+
+const s0 = savedLoc();
+if (s0 && Number.isFinite(s0.lat) && Number.isFinite(s0.lng)) setPoint(s0.lat, s0.lng, "pin");
 
 function renderGeo() {
   const m = {
@@ -715,7 +761,7 @@ function renderGeo() {
 }
 
 function geoReset() {
-  Object.assign(geo, { status: "idle", km: null, lat: null, lng: null, confirmed: false });
+  Object.assign(geo, { status: "idle", km: null, lat: null, lng: null, confirmed: false, src: null });
   $("#geoWarn").hidden = true;
   renderGeo();
 }
@@ -724,8 +770,9 @@ function getPos(o) {
   return new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, o));
 }
 
-async function locate() {
-  if (!navigator.geolocation) { geo.status = "denied"; renderGeo(); return; }
+async function locate(force = false) {
+  if (!force && geo.src === "pin") return;
+  if (!navigator.geolocation) { if (geo.src !== "pin") geo.status = "denied"; renderGeo(); return; }
   let p;
   try {
     p = await getPos({ enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
@@ -733,15 +780,13 @@ async function locate() {
     try {
       p = await getPos({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
     } catch {
-      geo.status = "denied";
+      if (geo.src !== "pin") geo.status = "denied";
       renderGeo();
       return;
     }
   }
-  geo.lat = p.coords.latitude;
-  geo.lng = p.coords.longitude;
-  geo.km = distKm(SERVICE.lat, SERVICE.lng, geo.lat, geo.lng);
-  geo.status = geo.km <= SERVICE.radiusKm ? "in" : "out";
+  if (force) { try { localStorage.removeItem(LOC_KEY); } catch { } renderLoc(); }
+  setPoint(p.coords.latitude, p.coords.longitude, "gps");
   renderGeo();
 }
 
@@ -859,7 +904,6 @@ $("#varClose").addEventListener("click", closePicker);
 $("#varDone").addEventListener("click", closePicker);
 $("#varOverlay").addEventListener("click", e => { if (e.target.id === "varOverlay") closePicker(); });
 
-/* ---------- Map pin (Leaflet + OpenStreetMap, free) ---------- */
 let leafletReady = null;
 const loadLeaflet = () => leafletReady || (leafletReady = new Promise((res, rej) => {
   const css = document.createElement("link");
@@ -905,18 +949,24 @@ async function openMap() {
     return;
   }
   if (!pin.map) {
-    const start = Number.isFinite(geo.lat) ? [geo.lat, geo.lng] : [SERVICE.lat, SERVICE.lng];
     pin.map = L.map("mapView");
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(pin.map);
     pin.map.on("moveend", () => { clearTimeout(pin.timer); pin.timer = setTimeout(lookupPin, 700); });
-    pin.map.setView(start, 17);
-    L.circle([SERVICE.lat, SERVICE.lng], { radius: SERVICE.radiusKm * 1000, color: "#1d8c52", fillOpacity: 0.06, interactive: false }).addTo(pin.map);
+    pin.map.setView([SERVICE.lat, SERVICE.lng], 12);
+    pin.ring = L.circle([SERVICE.lat, SERVICE.lng], { radius: SERVICE.radiusKm * 1000, color: "#1d8c52", fillOpacity: 0.06, interactive: false }).addTo(pin.map);
     pin.map.setMaxBounds(L.latLng(SERVICE.lat, SERVICE.lng).toBounds(SERVICE.radiusKm * 2600));
-    pin.map.setMinZoom(12);
   } else if (pin.addr?.text) {
     $("#mapAddr").textContent = pin.addr.text;
   }
-  setTimeout(() => pin.map.invalidateSize(), 350);
+  setTimeout(() => {
+    pin.map.invalidateSize();
+    if (pin.ready) return;
+    pin.ready = true;
+    pin.map.setMinZoom(pin.map.getBoundsZoom(pin.ring.getBounds()) - 1);
+    const s = savedLoc();
+    if (s && Number.isFinite(s.lat)) pin.map.setView([s.lat, s.lng], 17);
+    else pin.map.fitBounds(pin.ring.getBounds());
+  }, 350);
 }
 
 $("#mapOpen").addEventListener("click", openMap);
@@ -924,9 +974,10 @@ $("#mapClose").addEventListener("click", () => $("#mapOverlay").classList.remove
 $("#mapOverlay").addEventListener("click", e => { if (e.target.id === "mapOverlay") e.target.classList.remove("open"); });
 
 $("#mapMe").addEventListener("click", async () => {
-  await locate();
-  if (geo.status === "denied" || !Number.isFinite(geo.lat)) return toast("Could not get your location");
-  if (pin.map) pin.map.setView([geo.lat, geo.lng], 17);
+  try {
+    const p = await getPos({ enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    pin.map?.setView([p.coords.latitude, p.coords.longitude], 17);
+  } catch { toast("Could not get your location"); }
 });
 
 $("#mapOk").addEventListener("click", () => {
@@ -934,16 +985,13 @@ $("#mapOk").addEventListener("click", () => {
   const c = pin.map.getCenter();
   if (distKm(SERVICE.lat, SERVICE.lng, c.lat, c.lng) > SERVICE.radiusKm)
   return toast("We don't deliver there. Move the pin inside the circle.");
-  geo.lat = c.lat;
-  geo.lng = c.lng;
-  geo.km = distKm(SERVICE.lat, SERVICE.lng, c.lat, c.lng);
-  geo.status = geo.km <= SERVICE.radiusKm ? "in" : "out";
+  setPoint(c.lat, c.lng, "pin");
   geo.confirmed = false;
   try { localStorage.setItem(LOC_KEY, JSON.stringify({ place: pin.addr?.place || "", text: pin.addr?.text || "", lat: c.lat, lng: c.lng })); } catch { }
   renderLoc();
   $("#geoWarn").hidden = true;
   renderGeo();
-  if (pin.addr?.text) $("#cAddress").value = pin.addr.text;
+  if (pin.addr?.text && !$("#cAddress").value.trim()) $("#cAddress").value = pin.addr.text;
   if (pin.addr?.place && !$("#cPlace").value.trim()) $("#cPlace").value = pin.addr.place;
   $("#mapOverlay").classList.remove("open");
   toast("Location pinned");
@@ -1175,8 +1223,6 @@ if (window.Capacitor?.isNativePlatform?.()) {
   });
 }
 
-const LOC_KEY = "gozzo_loc";
-const savedLoc = () => { try { return JSON.parse(localStorage.getItem(LOC_KEY)); } catch { return null; } };
 function renderLoc() {
   const s = savedLoc();
   $("#hLocText").textContent = s ? (s.place || (s.text || "").split(",").slice(0, 2).join(",") || "Pinned location") : "Set delivery location";
